@@ -41,3 +41,90 @@ app-example
 # generated native folders
 /ios
 /android
+
+
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Node modules
+node_modules/
+
+# Expo
+.expo/
+.expo-shared/
+dist/
+web-build/
+
+# Metro
+.metro-health-check*
+
+# Native folders (if using Prebuild)
+android/
+ios/
+
+# Build outputs
+*.apk
+*.aab
+*.ipa
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# TypeScript
+*.tsbuildinfo
+
+# IDEs
+.vscode/
+.idea/
+
+# Temporary files
+*.tmp
+*.temp
+
+# Coverage
+coverage/
+
+# Debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# React Native
+*.orig
+
+# Cache
+.cache/
+.parcel-cache/
+
+# Bun
+bun.lockb
+
+# Turbo
+.turbo/
+
+# Firebase
+google-services.json
+GoogleService-Info.plist
+
+# Sentry
+.sentryclirc
+
+# Local Netlify/Vercel
+.vercel/
+.netlify/
+
+# Generated assets
+*.keystore
