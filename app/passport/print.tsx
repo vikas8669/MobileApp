@@ -1,16 +1,23 @@
 import React, { useState } from "react";
 import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import * as Print from "expo-print";
-
+// import * as Print from "expo-print";
+import { uploadImageToBackend } from "@/app/utils/api";
 import CopiesSelector from "@/app/components/passport/CopiesSelector";
 import PreviewSheet from "@/app/components/passport/PreviewSheet";
 import ActionButton from "@/app/components/passport/ActionButton";
 
 import { passportSizes } from "@/app/utils/passportSizes";
 import { PaperSize } from "@/app/utils/types";
-import { generatePdf } from "@/app/utils/generatePdf";
+// import { generatePdf } from "@/app/utils/generatePdf";
+import { downloadPdf } from "../utils/pdfDownload";
+import { useGeneratePrintPdf } from "../hooks/usePrint";
+
+import {
+  Modal,
+  ActivityIndicator,
+} from "react-native";
 
 export default function PrintScreen() {
   const { image, sizeId, copies: initialCopies } = useLocalSearchParams<{
@@ -29,30 +36,117 @@ export default function PrintScreen() {
   const selectedSize =
     passportSizes.find((s) => s.id === sizeId) || passportSizes[0];
 
-  const handleGeneratePdf = async () => {
-    if (!image) {
-      Alert.alert("Missing Image", "Please select a photo first.");
-      return;
-    }
+    console.log("Image URI:", image);
 
-    try {
-      setLoading(true);
-      await generatePdf({
-        imageUri: image,
-        copies,
-        passportSize: selectedSize,
-        paperSize,
-        showCutLines,
-      });
-    } catch (error: any) {
-      console.error("PDF generation failed:", error);
-      Alert.alert("Error", "Could not generate PDF sheet.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  // const handleGeneratePdf = async () => {
+  //   console.log("1Print button clicked");
+  //   if (!image) {
+  //     Alert.alert("Missing Image", "Please select a photo first.");
+  //     return;
+  //   }
 
+  //   try {
+  //     setLoading(true);
+  //     await generatePdf({
+  //       imageUri: image,
+  //       copies,
+  //       passportSize: selectedSize,
+  //       paperSize,
+  //       showCutLines,
+  //     });
+  //   } catch (error: any) {
+  //     console.error("PDF generation failed:", error);
+  //     Alert.alert("Error", "Could not generate PDF sheet.");
+  //   } finally {
+  //     setLoading(false);
+  //   }
+  // };
+
+
+const printPdfMutation = useGeneratePrintPdf();
+const handleGeneratePdf = async()=>{
+
+try{
+
+ setLoading(true);
+
+
+ // 1. Upload image
+ console.log("Image URI vikas============:", image);
+ const uploadResponse = await uploadImageToBackend(image);
+console.log("Upload response:", uploadResponse);
+
+ if(!uploadResponse.success){
+
+   throw new Error(
+    "Image upload failed"
+   );
+
+ }
+
+
+ const backendImage =
+ uploadResponse.data?.originalPath;
+
+
+ if(!backendImage){
+
+   throw new Error(
+    "No image path returned"
+   );
+
+ }
+
+
+ // 2. Generate PDF
+
+ const response =
+ await printPdfMutation.mutateAsync({
+
+    images:[
+      backendImage
+    ],
+
+    copies,
+
+    gapMm:2
+
+ });
+
+
+ if(response.success && response.downloadUrl){
+
+    await downloadPdf(
+      response.downloadUrl
+    );
+
+ }
+
+
+}
+catch(error){
+
+ console.log(
+  "PDF ERROR",
+  error
+ );
+
+
+ Alert.alert(
+  "Error",
+  "PDF generation failed"
+ );
+
+}
+finally{
+
+ setLoading(false);
+
+}
+
+};
   const handleDirectPrint = async () => {
+    console.log("Print button clicked");
     if (!image) return;
 
     try {
@@ -104,7 +198,7 @@ export default function PrintScreen() {
         </html>
       `;
 
-      await Print.printAsync({ html });
+      // await Print.printAsync({ html });
     } catch (error: any) {
       console.error("Direct print failed:", error);
       Alert.alert("Error", "Direct printing failed.");
@@ -115,7 +209,14 @@ export default function PrintScreen() {
 
   return (
     <View className="flex-1 bg-slate-50 relative">
+      <Stack.Screen
+        options={{
+          title: "Print & Share PDF",
+          headerTitle: "Print & Share PDF",
+        }}
+      />
       <ScrollView
+       scrollEnabled={!loading}
         className="flex-1"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 50 }}
@@ -243,98 +344,124 @@ export default function PrintScreen() {
               variant="primary"
               onPress={handleGeneratePdf}
               loading={loading}
+    disabled={loading}
             // icon={}
             />
           </View>
-
-          <View className="flex-row mt-5 p-6 rounded-3xl w-full  justify-center items-center"  style={{backgroundColor:"#040F0F"}}>
-            <Ionicons name="print-outline" size={20} color="white" />
-            <Pressable
-              onPress={handleDirectPrint}
-              disabled={loading}
-            // style={({ pressed }) => ({
-            //   height: 52,
-            //   borderRadius: 16,
-            //   // backgroundColor: "#0f172a",
-            //   flexDirection: "row",
-            //   alignItems: "center",
-            //   justifyContent: "center",
-            //   borderWidth: 1,
-            //   // borderColor: "#1e293b",
-            //   opacity: pressed ? 0.8 : 1,
-            // })}
-            >
-              <Text
-                style={{
-                  color: "white",
-                  fontSize: 15,
-                  fontWeight: "700",
-                  marginLeft: 8,
-                }}
-              >
-                Direct Printer Output
-              </Text>
-            </Pressable>
-          </View>
         </View>
       </ScrollView>
+      <Modal
+  visible={loading}
+  transparent
+  animationType="fade"
+  statusBarTranslucent
+>
+  <View
+    style={{
+      flex: 1,
+      backgroundColor: "rgba(15,23,42,0.55)",
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: 24,
+    }}
+  >
+    <View
+      style={{
+        width: "88%",
+        maxWidth: 340,
+        backgroundColor: "#fff",
+        borderRadius: 24,
+        paddingVertical: 28,
+        paddingHorizontal: 24,
+        alignItems: "center",
+      }}
+    >
+      <ActivityIndicator
+        size="large"
+        color="#2563EB"
+      />
 
-      {/* Sticky Bottom Action Bar with Safe Padding */}
-      {/* <View
+      <Text
         style={{
-          position: "absolute",
-          bottom: 0,
-          left: 0,
-          right: 0,
-          backgroundColor: "#ffffff",
-          borderTopWidth: 1,
-          borderTopColor: "#e2e8f0",
-          paddingHorizontal: 20,
-          paddingTop: 12,
-          paddingBottom: 24,
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: -4 },
-          shadowOpacity: 0.15,
-          shadowRadius: 8,
-          elevation: 12,
+          marginTop: 18,
+          fontSize: 20,
+          fontWeight: "700",
+          color: "#0F172A",
+          textAlign: "center",
         }}
       >
-        <ActionButton
-          title={loading ? "Generating PDF..." : "Save / Share High-Res PDF"}
-          variant="primary"
-          onPress={handleGeneratePdf}
-          loading={loading}
-          icon={<Ionicons name="cloud-download-outline" size={22} color="#ffffff" />}
-        />
+        Creating High-Resolution PDF
+      </Text>
 
-        <View className="bg-blue-400">
-          <Pressable
-            onPress={handleDirectPrint}
-            disabled={loading}
-            style={({ pressed }) => ({
-              // height: 48,
-              // borderRadius: 14,
-              // backgroundColor: "#0f172a",
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: pressed ? 0.8 : 1,
-            })}
-          >
-            <Ionicons name="print-outline" size={18} color="#ffffff" />
-            <Text
-              style={{
-                color: "#ffffff",
-                fontSize: 14,
-                fontWeight: "800",
-                marginLeft: 8,
-              }}
-            >
-              Direct Printer Output
-            </Text>
-          </Pressable>
-        </View>
-      </View> */}
+      <Text
+        style={{
+          marginTop: 10,
+          fontSize: 14,
+          color: "#64748B",
+          textAlign: "center",
+          lineHeight: 22,
+        }}
+      >
+        Uploading image...
+      </Text>
+
+      <Text
+        style={{
+          marginTop: 6,
+          fontSize: 14,
+          color: "#64748B",
+          textAlign: "center",
+          lineHeight: 22,
+        }}
+      >
+        Generating 600 DPI print sheet...
+      </Text>
+
+      <Text
+        style={{
+          marginTop: 6,
+          fontSize: 14,
+          color: "#64748B",
+          textAlign: "center",
+          lineHeight: 22,
+        }}
+      >
+        Preparing download...
+      </Text>
+
+      <View
+        style={{
+          marginTop: 22,
+          width: "100%",
+          height: 8,
+          backgroundColor: "#E2E8F0",
+          borderRadius: 100,
+          overflow: "hidden",
+        }}
+      >
+        <View
+          style={{
+            width: "75%",
+            height: "100%",
+            backgroundColor: "#2563EB",
+            borderRadius: 100,
+          }}
+        />
+      </View>
+
+      <Text
+        style={{
+          marginTop: 18,
+          fontSize: 12,
+          color: "#94A3B8",
+          textAlign: "center",
+        }}
+      >
+        Please don't close the app.
+      </Text>
+    </View>
+  </View>
+</Modal>
     </View>
   );
 }

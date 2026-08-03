@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo, useCallback } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -10,27 +10,30 @@ interface Props {
 
 const PRESETS = [4, 8, 12, 16, 32, 52];
 
-export default function CopiesSelector({ copies, onChange }: Props) {
-  const decrease = () => {
+const CopiesSelector = memo(function CopiesSelector({ copies, onChange }: Props) {
+  const decrease = useCallback(() => {
     if (copies > 1) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       onChange(copies - 1);
     }
-  };
+  }, [copies, onChange]);
 
-  const increase = () => {
+  const increase = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onChange(copies + 1);
-  };
+  }, [copies, onChange]);
 
-  const setPreset = (val: number) => {
-    Haptics.selectionAsync();
-    onChange(val);
-  };
+  const setPreset = useCallback(
+    (val: number) => {
+      Haptics.selectionAsync();
+      onChange(val);
+    },
+    [onChange]
+  );
 
   return (
     <View style={{ marginHorizontal: 20, marginTop: 24 }}>
-      <Text style={{ fontSize: 18, fontWeight: "800", color: "2563EB", marginBottom: 12 }}>
+      <Text style={{ fontSize: 18, fontWeight: "800", color: "#0f172a", marginBottom: 12 }}>
         Print Copies
       </Text>
 
@@ -102,7 +105,7 @@ export default function CopiesSelector({ copies, onChange }: Props) {
         </Pressable>
 
         <View style={{ alignItems: "center" }}>
-          <Text style={{ fontSize: 22, fontWeight: "900", color: "#0f172a" }}>{copies}</Text>
+          <Text style={{ fontSize: 22, fontWeight: "900", color: "#2BA84A" }}>{copies}</Text>
           <Text style={{ fontSize: 11, fontWeight: "700", color: "#475569", textTransform: "uppercase" }}>
             Total Copies
           </Text>
@@ -120,9 +123,11 @@ export default function CopiesSelector({ copies, onChange }: Props) {
             opacity: pressed ? 0.7 : 1,
           })}
         >
-          <Ionicons name="add" size={22} color="##040F0F" />
+          <Ionicons name="add" size={22} color="black" />
         </Pressable>
       </View>
     </View>
   );
-}
+});
+
+export default CopiesSelector;

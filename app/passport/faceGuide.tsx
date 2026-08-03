@@ -1,11 +1,17 @@
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import React from "react";
 import { Image, Pressable, ScrollView, Text, View } from "react-native";
 
 export default function FaceGuideScreen() {
   return (
     <ScrollView className="flex-1 bg-slate-50 px-5" showsVerticalScrollIndicator={false}>
+      <Stack.Screen
+        options={{
+          title: "Official Compliance Guide",
+          headerTitle: "Official Compliance Guide",
+        }}
+      />
       {/* Header */}
       <View className="items-center mt-8">
         <Text className="text-3xl font-extrabold text-slate-900">

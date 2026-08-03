@@ -1,11 +1,10 @@
 import React, { useState } from "react";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
-import { useLocalSearchParams, router } from "expo-router";
+import { useLocalSearchParams, router, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
 import EditorCanvas from "@/app/components/passport/EditorCanvas";
 import BackgroundSelector from "@/app/components/passport/BackgroundSelector";
-import ActionButton from "@/app/components/passport/ActionButton";
 
 import { passportSizes } from "@/app/utils/passportSizes";
 import { PhotoTransform } from "@/app/utils/types";
@@ -87,10 +86,16 @@ export default function EditorScreen() {
 
   return (
     <View className="flex-1 bg-slate-50 relative">
+      <Stack.Screen
+        options={{
+          title: "Adjust Photo Position",
+          headerTitle: "Adjust Photo Position",
+        }}
+      />
       <ScrollView
         className="flex-1"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 110 }}
+        contentContainerStyle={{ paddingBottom: 90 }}
       >
         {/* Header */}
         <View className="px-5 pt-6 flex-row items-center justify-between">
@@ -124,10 +129,10 @@ export default function EditorScreen() {
         />
 
         {/* Inline Action Button under Background Selector */}
-        <View className="mx-5 mt-6 mb-4 py-  rounded-full flex-row gap-3 justify-center items-center bg-blue-600 text-white">
+        <View className="mx-5 mt-6 rounded-full flex-row gap-3 justify-center items-center bg-blue-600 text-white">
          <Pressable
   onPress={continuePrint}
-  className="mx-5 mt-6 mb-4 rounded-full bg-blue-600 flex-row items-center justify-center"
+  className="mx-5 py-4 rounded-full bg-blue-600 flex-row items-center justify-center"
 >
   <Ionicons
     name="document-text-outline"
@@ -148,33 +153,6 @@ export default function EditorScreen() {
 </Pressable>
         </View>
       </ScrollView>
-
-      {/* Sticky Always-Visible Bottom Action Bar */}
-      <View
-        style={{
-          position: "absolute",
-          bottom: 0,
-          left: 0,
-          right: 0,
-          backgroundColor: "#FCFFFC",
-          borderTopWidth: 1,
-          borderTopColor: "#e2e8f0",
-          paddingHorizontal: 20,
-          paddingVertical: 14,
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: -3 },
-          shadowOpacity: 0.1,
-          shadowRadius: 6,
-          elevation: 10,
-        }}
-      >
-        {/* <ActionButton
-          variant="secondary"
-          title="Generate Print PDF Sheet"
-          onPress={continuePrint}
-          icon={<Ionicons name="document-text-outline" size={22} color="#ffffff" />}
-        /> */}
-      </View>
     </View>
   );
 }

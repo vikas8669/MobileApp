@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo, useCallback } from "react";
 import { Pressable, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 
@@ -15,14 +15,17 @@ export const BACKGROUND_COLORS = [
   { id: "cream", name: "Cream", hex: "#FEF9C3" },
 ];
 
-export default function BackgroundSelector({
+const BackgroundSelector = memo(function BackgroundSelector({
   selectedColor,
   onChangeColor,
 }: Props) {
-  const handleSelect = (hex: string) => {
-    Haptics.selectionAsync();
-    onChangeColor(hex);
-  };
+  const handleSelect = useCallback(
+    (hex: string) => {
+      Haptics.selectionAsync();
+      onChangeColor(hex);
+    },
+    [onChangeColor]
+  );
 
   return (
     <View className="mx-5 mt-6">
@@ -68,4 +71,6 @@ export default function BackgroundSelector({
       </View>
     </View>
   );
-}
+});
+
+export default BackgroundSelector;

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo, useCallback } from "react";
 import { Image, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -10,21 +10,28 @@ interface Props {
   onClearImage?: () => void;
 }
 
-export default function ImagePickerCard({
+const ImagePickerCard = memo(function ImagePickerCard({
   imageUri,
   onPickGallery,
   onPickCamera,
   onClearImage,
 }: Props) {
-  const handleCamera = () => {
+  const handleCamera = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onPickCamera();
-  };
+  }, [onPickCamera]);
 
-  const handleGallery = () => {
+  const handleGallery = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onPickGallery();
-  };
+  }, [onPickGallery]);
+
+  const handleClear = useCallback(() => {
+    if (onClearImage) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      onClearImage();
+    }
+  }, [onClearImage]);
 
   return (
     <View className="mx-5 mt-4">
@@ -45,10 +52,7 @@ export default function ImagePickerCard({
             {onClearImage && (
               <View className="absolute top-3 right-3 z-10">
                 <Pressable
-                  onPress={() => {
-                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                    onClearImage();
-                  }}
+                  onPress={handleClear}
                   style={({ pressed }) => ({
                     backgroundColor: "#ef4444",
                     paddingHorizontal: 14,
@@ -183,4 +187,6 @@ export default function ImagePickerCard({
       )}
     </View>
   );
-}
+});
+
+export default ImagePickerCard;

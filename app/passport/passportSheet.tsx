@@ -7,6 +7,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { Stack } from "expo-router";
 import * as Print from "expo-print";
 
 const layouts = [
@@ -70,6 +71,12 @@ export default function PassportSheet() {
 
   return (
     <ScrollView className="flex-1 bg-[#F8FAFC]">
+      <Stack.Screen
+        options={{
+          title: "Passport Sheet Layout",
+          headerTitle: "Passport Sheet Layout",
+        }}
+      />
 
       <View className="px-5 pt-6">
 

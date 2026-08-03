@@ -1,7 +1,8 @@
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
+// import { readAsStringAsync, EncodingType, cacheDirectory, downloadAsync } from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy"
 import { PaperSize, PassportSize } from "./types";
-import { generateBackendPrintPdf } from "./api";
 
 interface GeneratePdfProps {
   imageUri: string;
@@ -11,7 +12,54 @@ interface GeneratePdfProps {
   showCutLines?: boolean;
 }
 
+/**
+ * Convert any local file/content/remote URI to a self-contained Base64 Data URI
+ * Uses Expo FileSystem to prevent Android Print Spooler broken image icons.
+ */
+export async function ensureBase64Uri(uri: string): Promise<string> {
+  if (!uri) return "";
+  if (uri.startsWith("data:")) return uri;
+
+  try {
+    // 1. Local file:// or content:// or absolute path
+    if (uri.startsWith("file://") || uri.startsWith("content://") || uri.startsWith("/")) {
+      // const base64 = await readAsStringAsync(uri, {
+      //   encoding: EncodingType.Base64,
+      // });
+
+      
+
+const base64 = await FileSystem.readAsStringAsync(uri, {
+  encoding: "base64",
+});
+console.log("new=========================================og",base64.length);
+
+      const cleanUri = uri.toLowerCase();
+      let mimeType = "image/jpeg";
+      if (cleanUri.endsWith(".png")) mimeType = "image/png";
+      else if (cleanUri.endsWith(".webp")) mimeType = "image/webp";
+
+      return `data:${mimeType};base64,${base64}`;
+    }
+
+    // 2. Remote http:// or https:// URL
+    const tempFilename = `${cacheDirectory || ""}temp_print_img_${Date.now()}.jpg`;
+    const downloaded = await downloadAsync(uri, tempFilename);
+    const base64 = await readAsStringAsync(downloaded.uri, {
+      encoding: EncodingType.Base64,
+    });
+    return `data:image/jpeg;base64,${base64}`;
+  } catch (error) {
+    console.error("ensureBase64Uri FileSystem error:", error);
+    return uri;
+  }
+}
+
+
+
 export async function generatePdf({
+
+  
   imageUri,
   copies = 16,
   passportSize = { id: "india", name: "India Passport", country: "India", flag: "🇮🇳", width: 35, height: 45, unit: "mm" },
@@ -19,31 +67,26 @@ export async function generatePdf({
   showCutLines = true,
 }: GeneratePdfProps) {
   try {
-    // Attempt backend generation if possible
-    try {
-      const backendResult = await generateBackendPrintPdf([imageUri], copies, 2);
-      if (backendResult.success && backendResult.downloadUrl) {
-        if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(backendResult.downloadUrl);
-        }
-        return backendResult.downloadUrl;
-      }
-    } catch (e) {
-      console.log("Backend PDF fallback to local expo-print:", e);
-    }
+    // 1. Read photo directly from FileSystem as Base64 Data URI
+    const base64Photo = await ensureBase64Uri(imageUri);
+    console.log("Base64 starts:", base64Photo.substring(0, 100));
+console.log("Length:", base64Photo.length);
 
-    // Determine dimensions in mm
+    // 2. High-speed local PDF generation with explicit pixel & millimeter layout
     const photoWidthMm = passportSize.unit === "inch" ? passportSize.width * 25.4 : passportSize.width;
     const photoHeightMm = passportSize.unit === "inch" ? passportSize.height * 25.4 : passportSize.height;
 
     const paperWidthMm = paperSize === "4x6" ? 102 : 210;
     const paperHeightMm = paperSize === "4x6" ? 152 : 297;
 
+    const pxW = Math.round(photoWidthMm * 3.78);
+    const pxH = Math.round(photoHeightMm * 3.78);
+
     const imagesHtml = Array.from({ length: copies })
       .map(
         () => `
-        <div class="photo-card ${showCutLines ? "with-border" : ""}">
-          <img src="${imageUri}" />
+        <div class="photo-card">
+          <img class="photo-img" src="${base64Photo}" width="${pxW}" height="${pxH}" />
         </div>
       `
       )
@@ -53,53 +96,63 @@ export async function generatePdf({
       <!DOCTYPE html>
       <html>
         <head>
-          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no" />
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1.0" />
           <style>
             @page {
               size: ${paperWidthMm}mm ${paperHeightMm}mm;
               margin: 0;
             }
-            body {
-              margin: 0;
-              padding: 8mm;
+            * {
               box-sizing: border-box;
+              margin: 0;
+              padding: 0;
+            }
+            body {
               width: ${paperWidthMm}mm;
               height: ${paperHeightMm}mm;
-              display: flex;
-              flex-wrap: wrap;
-              align-content: flex-start;
-              justify-content: flex-start;
-              gap: 2mm;
+              padding: 8mm;
               background-color: #ffffff;
+              font-size: 0;
               -webkit-print-color-adjust: exact;
             }
-            .photo-card {
-              width: ${photoWidthMm}mm;
-              height: ${photoHeightMm}mm;
-              box-sizing: border-box;
-              overflow: hidden;
-              background-color: #ffffff;
-            }
-            .photo-card.with-border {
-              border: 0.5pt dashed #cbd5e1;
-            }
-            .photo-card img {
+            .grid {
+              display: block;
               width: 100%;
               height: 100%;
+            }
+            .photo-card {
+              display: inline-block;
+              vertical-align: top;
+              width: ${photoWidthMm}mm;
+              height: ${photoHeightMm}mm;
+              margin-right: 2mm;
+              margin-bottom: 2mm;
+              overflow: hidden;
+              background-color: #ffffff;
+              ${showCutLines ? "border: 0.5pt dashed #94a3b8;" : ""}
+            }
+            .photo-img {
+              width: ${photoWidthMm}mm !important;
+              height: ${photoHeightMm}mm !important;
+              max-width: 100%;
+              max-height: 100%;
               object-fit: cover;
               display: block;
             }
           </style>
         </head>
         <body>
-          ${imagesHtml}
+          <div class="grid">
+            ${imagesHtml}
+          </div>
         </body>
       </html>
     `;
 
     const { uri } = await Print.printToFileAsync({
       html,
-      width: paperWidthMm * 2.83465, // convert mm to pt (1mm = 2.83465 pt)
+      width: paperWidthMm * 2.83465, // 1mm = 2.83465 pt
       height: paperHeightMm * 2.83465,
     });
 
@@ -114,6 +167,8 @@ export async function generatePdf({
     return uri;
   } catch (error) {
     console.error("PDF Generation Error:", error);
-    throw error;
+    console.error("ensureBase64Uri FileSystem error:", JSON.stringify(error));
+  throw error;
+    // throw error;
   }
 }

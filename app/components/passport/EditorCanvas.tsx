@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo, useCallback } from "react";
 import { Image, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { PhotoTransform } from "@/app/utils/types";
@@ -13,7 +13,10 @@ interface Props {
   isRemovingBg?: boolean;
 }
 
-export default function EditorCanvas({
+const STEP_PAN = 15;
+const STEP_ZOOM = 0.15;
+
+const EditorCanvas = memo(function EditorCanvas({
   imageUri,
   backgroundColor = "#FFFFFF",
   transform,
@@ -21,32 +24,35 @@ export default function EditorCanvas({
   onRemoveBackground,
   isRemovingBg = false,
 }: Props) {
-  const STEP_PAN = 15;
-  const STEP_ZOOM = 0.15;
+  const handleZoom = useCallback(
+    (direction: "in" | "out") => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      const newScale =
+        direction === "in"
+          ? Math.min(transform.scale + STEP_ZOOM, 3.5)
+          : Math.max(transform.scale - STEP_ZOOM, 0.5);
 
-  const handleZoom = (direction: "in" | "out") => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const newScale =
-      direction === "in"
-        ? Math.min(transform.scale + STEP_ZOOM, 3.5)
-        : Math.max(transform.scale - STEP_ZOOM, 0.5);
+      onTransformChange({
+        ...transform,
+        scale: newScale,
+      });
+    },
+    [transform, onTransformChange]
+  );
 
-    onTransformChange({
-      ...transform,
-      scale: newScale,
-    });
-  };
+  const handlePan = useCallback(
+    (dx: number, dy: number) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      onTransformChange({
+        ...transform,
+        translateX: transform.translateX + dx,
+        translateY: transform.translateY + dy,
+      });
+    },
+    [transform, onTransformChange]
+  );
 
-  const handlePan = (dx: number, dy: number) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    onTransformChange({
-      ...transform,
-      translateX: transform.translateX + dx,
-      translateY: transform.translateY + dy,
-    });
-  };
-
-  const handleReset = () => {
+  const handleReset = useCallback(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     onTransformChange({
       scale: 1,
@@ -54,7 +60,7 @@ export default function EditorCanvas({
       translateY: 0,
       rotate: 0,
     });
-  };
+  }, [onTransformChange]);
 
   return (
     <View className="mx-5 mt-4 items-center">
@@ -270,4 +276,6 @@ export default function EditorCanvas({
       </View>
     </View>
   );
-}
+});
+
+export default EditorCanvas;

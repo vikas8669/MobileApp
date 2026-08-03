@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo, useMemo } from "react";
 import { Image, Text, View } from "react-native";
 import { PaperSize, PassportSize } from "@/app/utils/types";
 
@@ -10,7 +10,7 @@ interface Props {
   showCutLines?: boolean;
 }
 
-export default function PreviewSheet({
+const PreviewSheet = memo(function PreviewSheet({
   imageUri,
   copies,
   passportSize = { id: "india", name: "India Passport", country: "India", flag: "🇮🇳", width: 35, height: 45, unit: "mm" },
@@ -18,6 +18,8 @@ export default function PreviewSheet({
   showCutLines = true,
 }: Props) {
   const isA4 = paperSize === "A4";
+
+  const gridArray = useMemo(() => Array.from({ length: copies }), [copies]);
 
   return (
     <View className="mx-5 mt-4 items-center">
@@ -47,7 +49,7 @@ export default function PreviewSheet({
 
         {/* Passport Grid */}
         <View className="flex-row flex-wrap justify-center items-center gap-1.5 mt-5">
-          {Array.from({ length: copies }).map((_, index) => (
+          {gridArray.map((_, index) => (
             <View
               key={index}
               className={`rounded overflow-hidden ${
@@ -75,4 +77,6 @@ export default function PreviewSheet({
       </View>
     </View>
   );
-}
+});
+
+export default PreviewSheet;

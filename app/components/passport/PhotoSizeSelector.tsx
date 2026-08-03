@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo, useCallback } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { PassportSize } from "@/app/utils/types";
 import * as Haptics from "expo-haptics";
@@ -9,15 +9,18 @@ interface Props {
   onChange: (size: PassportSize) => void;
 }
 
-export default function PhotoSizeSelector({
+const PhotoSizeSelector = memo(function PhotoSizeSelector({
   sizes,
   selected,
   onChange,
 }: Props) {
-  const handleSelect = (item: PassportSize) => {
-    Haptics.selectionAsync();
-    onChange(item);
-  };
+  const handleSelect = useCallback(
+    (item: PassportSize) => {
+      Haptics.selectionAsync();
+      onChange(item);
+    },
+    [onChange]
+  );
 
   return (
     <View style={{ marginTop: 24 }}>
@@ -54,7 +57,7 @@ export default function PhotoSizeSelector({
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
                 <Text style={{ fontSize: 24 }}>{item.flag}</Text>
                 {isSelected && (
-                  <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: "2563EB", alignItems: "center", justifyContent: "center" }}>
+                  <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: "#ffffff", alignItems: "center", justifyContent: "center" }}>
                     <Text style={{ color: "#2563eb", fontSize: 12, fontWeight: "900" }}>✓</Text>
                   </View>
                 )}
@@ -87,4 +90,6 @@ export default function PhotoSizeSelector({
       </ScrollView>
     </View>
   );
-}
+});
+
+export default PhotoSizeSelector;

@@ -8,38 +8,26 @@ export interface ApiResponse<T = any> {
   error?: any;
 }
 
-export interface RequestOptions extends RequestInit {
-  timeoutMs?: number;
-}
+export type RequestOptions = RequestInit;
 
-/**
- * Reusable Centralized HTTP API Client
- */
 export const apiClient = {
   /**
-   * Generic Fetch wrapper with timeout and standardized response handling
+   * Generic Request
    */
   async request<T = any>(
     endpoint: string,
     options: RequestOptions = {}
   ): Promise<ApiResponse<T>> {
-    const { timeoutMs = API_CONFIG.TIMEOUT_MS, ...fetchOptions } = options;
     const url = buildApiUrl(endpoint);
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
       const response = await fetch(url, {
-        ...fetchOptions,
+        ...options,
         headers: {
           ...API_CONFIG.HEADERS,
-          ...(fetchOptions.headers || {}),
+          ...(options.headers || {}),
         },
-        signal: controller.signal,
       });
-
-      clearTimeout(timeoutId);
 
       const json = await response.json().catch(() => ({}));
 
@@ -53,30 +41,29 @@ export const apiClient = {
 
       return json;
     } catch (error: any) {
-      clearTimeout(timeoutId);
-      const isTimeout = error.name === "AbortError";
       return {
         success: false,
-        message: isTimeout
-          ? "Request timed out. Please check your network connection."
-          : error.message || "Network error occurred",
+        message: error.message || "Network error occurred",
         error,
       };
     }
   },
 
   /**
-   * HTTP GET Request
+   * GET
    */
   async get<T = any>(
     endpoint: string,
     options?: RequestOptions
   ): Promise<ApiResponse<T>> {
-    return this.request<T>(endpoint, { ...options, method: "GET" });
+    return this.request<T>(endpoint, {
+      ...options,
+      method: "GET",
+    });
   },
 
   /**
-   * HTTP POST Request
+   * POST
    */
   async post<T = any>(
     endpoint: string,
@@ -91,7 +78,7 @@ export const apiClient = {
   },
 
   /**
-   * Reusable Multipart File Upload
+   * Multipart Upload
    */
   async upload<T = any>(
     endpoint: string,
@@ -100,12 +87,14 @@ export const apiClient = {
     extraData?: Record<string, string>
   ): Promise<ApiResponse<T>> {
     const url = buildApiUrl(endpoint);
+
     const filename = fileUri.split("/").pop() || "upload.jpg";
     const match = /\.(\w+)$/.exec(filename);
     const type = match ? `image/${match[1]}` : "image/jpeg";
 
     const formData = new FormData();
-    // @ts-ignore - React Native FormData expects uri, name, type object
+
+    // @ts-ignore
     formData.append(fieldName, {
       uri: fileUri,
       name: filename,
@@ -113,8 +102,8 @@ export const apiClient = {
     });
 
     if (extraData) {
-      Object.keys(extraData).forEach((key) => {
-        formData.append(key, extraData[key]);
+      Object.entries(extraData).forEach(([key, value]) => {
+        formData.append(key, value);
       });
     }
 
@@ -127,13 +116,23 @@ export const apiClient = {
         },
       });
 
-      const json = await response.json();
+      const json = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        return {
+          success: false,
+          message: json.message || `Upload failed (${response.status})`,
+          error: json,
+        };
+      }
+
       return json;
     } catch (error: any) {
-      console.error(`Upload error to ${url}:`, error);
+      console.log("Upload Error:", error);
+
       return {
         success: false,
-        message: error?.message || "File upload failed",
+        message: error.message || "Upload failed",
         error,
       };
     }

@@ -74,7 +74,10 @@ export default function PassportScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-slate-50" showsVerticalScrollIndicator={false}>
+    <ScrollView className="flex-1 bg-slate-50" 
+    showsVerticalScrollIndicator={false}
+    
+    >
       {/* Header Banner */}
       <View className="px-5 pt-6 pb-2">
         <View className="flex-row items-center justify-between">
@@ -136,14 +139,14 @@ export default function PassportScreen() {
       />
 
       {/* Prominent Action Button Right Under Photo Picker */}
-      <View className="mx-5 mt-4">
+      {/* <View className="mx-5 mt-4">
         <ActionButton
-          title="Continue to Adjust Position →"
+          title={imageUri ? "Continue to Adjust Position →" : "Upload Photo to Continue"}
           onPress={openEditor}
           disabled={!imageUri}
           icon={<Ionicons name="arrow-forward" size={20} color="white" />}
         />
-      </View>
+      </View> */}
 
       {/* Passport Size Selector */}
       <PhotoSizeSelector
@@ -156,9 +159,9 @@ export default function PassportScreen() {
       <CopiesSelector copies={copies} onChange={setCopies} />
 
       {/* Additional Action Button at Bottom of Options */}
-      <View className="mx-5 mt-6 mb-10 bg-blue-600 text-white px-4 py-4 rounded-full text-center flex justify-center items-center">
+      <View className="mx-5 mt-6 mb-3 bg-blue-600 text-white px-4 py-4 rounded-full text-center flex justify-center items-center">
         <ActionButton
-          title="Continue to Adjust Position →"
+          title={imageUri ? "Continue to Adjust Position →" : "Upload Photo to Continue"}
           onPress={openEditor}
           disabled={!imageUri}
           // icon={<Ionicons name="arrow-forward" size={20} color="white" />}

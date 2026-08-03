@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo, useCallback } from "react";
 import { ActivityIndicator, Pressable, Text, View, ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
 
@@ -12,7 +12,7 @@ interface Props {
   containerStyle?: ViewStyle;
 }
 
-export default function ActionButton({
+const ActionButton = memo(function ActionButton({
   title,
   onPress,
   disabled = false,
@@ -21,21 +21,21 @@ export default function ActionButton({
   variant = "primary",
   containerStyle,
 }: Props) {
-  const handlePress = () => {
+  const handlePress = useCallback(() => {
     if (disabled || loading) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     onPress();
-  };
+  }, [disabled, loading, onPress]);
 
   const getBackgroundColor = () => {
-    if (disabled) return "#cbd5e1"; // Visible Light Slate
+    if (disabled) return "#cbd5e1";
     if (variant === "secondary") return "#f1f5f9";
     if (variant === "dark") return "#0f172a";
-    return "#2563eb"; // Vibrant Blue
+    return "#2563eb";
   };
 
   const getTextColor = () => {
-    if (disabled) return "#fff"; // Dark Charcoal (100% visible)
+    if (disabled) return "white";
     if (variant === "secondary") return "#0f172a";
     return "#ffffff";
   };
@@ -84,4 +84,6 @@ export default function ActionButton({
       </Pressable>
     </View>
   );
-}
+});
+
+export default ActionButton;

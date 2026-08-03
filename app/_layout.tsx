@@ -1,15 +1,32 @@
 import { Stack } from "expo-router";
+import QueryProvider from "@/app/providers/QueryProvider";
 import "../global.css";
 
 export default function RootLayout() {
   return (
-    <Stack>
-      <Stack.Screen
-        name="(tap)"
-        options={{
-          headerShown: false,
+    <QueryProvider>
+      <Stack
+        screenOptions={{
+          headerShadowVisible: false,
+          headerStyle: { backgroundColor: "#f8fafc" },
+          headerTitleStyle: { fontWeight: "700", fontSize: 18, color: "#0f172a" },
+          headerTintColor: "#0f172a",
+          headerBackTitle: "Back",
         }}
-      />
-    </Stack>
+      >
+        {/* Splash & Onboarding — no header */}
+        <Stack.Screen name="splash" options={{ headerShown: false, animation: "none" }} />
+        <Stack.Screen name="onboarding" options={{ headerShown: false, animation: "slide_from_right" }} />
+
+        {/* Main Tab Navigator */}
+        <Stack.Screen name="(tap)" options={{ headerShown: false }} />
+
+        {/* Passport Sub-Screens */}
+        <Stack.Screen name="passport/editors" options={{ title: "Adjust Photo Position", headerTitle: "Adjust Photo Position" }} />
+        <Stack.Screen name="passport/print" options={{ title: "Print & Share PDF", headerTitle: "Print & Share PDF" }} />
+        <Stack.Screen name="passport/faceGuide" options={{ title: "Official Compliance Guide", headerTitle: "Official Compliance Guide" }} />
+        <Stack.Screen name="passport/passportSheet" options={{ title: "Passport Sheet Layout", headerTitle: "Passport Sheet Layout" }} />
+      </Stack>
+    </QueryProvider>
   );
 }
