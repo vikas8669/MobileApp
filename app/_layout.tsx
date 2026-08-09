@@ -1,32 +1,40 @@
 import { Stack } from "expo-router";
-import QueryProvider from "@/app/providers/QueryProvider";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import QueryProvider from "@/providers/QueryProvider";
 import "../global.css";
 
 export default function RootLayout() {
   return (
-    <QueryProvider>
-      <Stack
-        screenOptions={{
-          headerShadowVisible: false,
-          headerStyle: { backgroundColor: "#f8fafc" },
-          headerTitleStyle: { fontWeight: "700", fontSize: 18, color: "#0f172a" },
-          headerTintColor: "#0f172a",
-          headerBackTitle: "Back",
-        }}
-      >
-        {/* Splash & Onboarding — no header */}
-        <Stack.Screen name="splash" options={{ headerShown: false, animation: "none" }} />
-        <Stack.Screen name="onboarding" options={{ headerShown: false, animation: "slide_from_right" }} />
+    <SafeAreaProvider>
+      <QueryProvider>
+        <Stack
+          screenOptions={{
+            headerShadowVisible: false,
+            headerStyle: { backgroundColor: "#f8fafc" },
+            headerTitleStyle: { fontWeight: "700", fontSize: 18, color: "#0f172a" },
+            headerTintColor: "#0f172a",
+            headerBackTitle: "Back",
+          }}
+        >
+          {/* Splash & Onboarding — no header */}
+          <Stack.Screen name="splash" options={{ headerShown: false, animation: "none" }} />
+          <Stack.Screen name="onboarding" options={{ headerShown: false, animation: "slide_from_right" }} />
 
-        {/* Main Tab Navigator */}
-        <Stack.Screen name="(tap)" options={{ headerShown: false }} />
+          {/* Authentication Screens */}
+          <Stack.Screen name="login" options={{ headerShown: false, animation: "slide_from_right" }} />
+          <Stack.Screen name="signup" options={{ headerShown: false, animation: "slide_from_right" }} />
+          <Stack.Screen name="forgot-password" options={{ headerShown: false, animation: "slide_from_right" }} />
 
-        {/* Passport Sub-Screens */}
-        <Stack.Screen name="passport/editors" options={{ title: "Adjust Photo Position", headerTitle: "Adjust Photo Position" }} />
-        <Stack.Screen name="passport/print" options={{ title: "Print & Share PDF", headerTitle: "Print & Share PDF" }} />
-        <Stack.Screen name="passport/faceGuide" options={{ title: "Official Compliance Guide", headerTitle: "Official Compliance Guide" }} />
-        <Stack.Screen name="passport/passportSheet" options={{ title: "Passport Sheet Layout", headerTitle: "Passport Sheet Layout" }} />
-      </Stack>
-    </QueryProvider>
+          {/* Main Tab Navigator */}
+          <Stack.Screen name="(tap)" options={{ headerShown: false }} />
+
+          {/* Passport Sub-Screens */}
+          <Stack.Screen name="passport/editors" options={{ title: "Adjust Photo Position", headerTitle: "Adjust Photo Position" }} />
+          <Stack.Screen name="passport/print" options={{ title: "Print & Share PDF", headerTitle: "Print & Share PDF" }} />
+          <Stack.Screen name="passport/faceGuide" options={{ title: "Official Compliance Guide", headerTitle: "Official Compliance Guide" }} />
+          <Stack.Screen name="passport/passportSheet" options={{ title: "Passport Sheet Layout", headerTitle: "Passport Sheet Layout" }} />
+        </Stack>
+      </QueryProvider>
+    </SafeAreaProvider>
   );
 }

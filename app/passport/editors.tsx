@@ -3,16 +3,16 @@ import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { useLocalSearchParams, router, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
-import EditorCanvas from "@/app/components/passport/EditorCanvas";
-import BackgroundSelector from "@/app/components/passport/BackgroundSelector";
+import EditorCanvas from "@/components/passport/EditorCanvas";
+import BackgroundSelector from "@/components/passport/BackgroundSelector";
 
-import { passportSizes } from "@/app/utils/passportSizes";
-import { PhotoTransform } from "@/app/utils/types";
+import { passportSizes } from "@/utils/passportSizes";
+import { PhotoTransform } from "@/utils/types";
 import {
   uploadImageToBackend,
   removeBackgroundOnBackend,
   getBackendImageUrl,
-} from "@/app/utils/api";
+} from "@/utils/api";
 
 export default function EditorScreen() {
   const { image, sizeId, copies } = useLocalSearchParams<{

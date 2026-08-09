@@ -28,7 +28,7 @@ export default function SplashScreen() {
     ]).start();
 
     Animated.timing(barWidth, {
-      toValue: width - 80,
+      toValue: width - 96,
       duration: 2200,
       delay: 600,
       useNativeDriver: false,
@@ -37,7 +37,15 @@ export default function SplashScreen() {
     const timer = setTimeout(async () => {
       try {
         const done = await SecureStore.getItemAsync("onboarding_completed");
-        router.replace(done === "true" ? "/(tap)" : "/onboarding");
+        const token = await SecureStore.getItemAsync("user_token");
+
+        if (done !== "true") {
+          router.replace("/onboarding");
+        } else if (!token) {
+          router.replace("/login");
+        } else {
+          router.replace("/(tap)");
+        }
       } catch {
         router.replace("/onboarding");
       }
@@ -47,57 +55,83 @@ export default function SplashScreen() {
   }, [barWidth, logoOpacity, logoScale, taglineOpacity, titleOpacity, titleY]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", paddingHorizontal: 40 }}>
-      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
+    <View className="flex-1 bg-white items-center justify-center px-8 relative overflow-hidden">
+      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
 
-      {/* Logo */}
-      <Animated.View style={{ opacity: logoOpacity, transform: [{ scale: logoScale }], marginBottom: 28, alignItems: "center" }}>
-        <View style={{
-          width: 96, height: 96, borderRadius: 28,
-          backgroundColor: "#111",
-          alignItems: "center", justifyContent: "center",
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 8 },
-          shadowOpacity: 0.18,
-          shadowRadius: 20,
-          elevation: 12,
-        }}>
-          <Ionicons name="camera" size={44} color="#fff" />
+      {/* Decorative Soft Blue & Indigo Glowing Circles */}
+      <View className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-blue-100/60 blur-3xl pointer-events-none" />
+      <View className="absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-indigo-100/60 blur-3xl pointer-events-none" />
+
+      {/* Clean White Curved Inner Card Container */}
+      <View className="w-full   p-8 items-center shadow-2xl rounded-[40px] shadow-slate-200/80 backdrop-blur-xl relative overflow-hidden">
+        {/* Subtle Soft Inner Glow */}
+        <View className="absolute -top-12 -left-12 w-40 h-40 rounded-full bg-blue-500/5 blur-xl pointer-events-none" />
+
+        {/* Logo Icon */}
+        <Animated.View
+          style={{
+            opacity: logoOpacity,
+            transform: [{ scale: logoScale }],
+            marginBottom: 20,
+          }}
+          className="items-center"
+        >
+          <View className="w-24 h-24 rounded-3xl bg-blue-600 items-center justify-center shadow-xl shadow-blue-500/30 border border-blue-400/20">
+            <Ionicons name="sparkles" size={48} color="#FFF" />
+          </View>
+        </Animated.View>
+
+        {/* Brand Name */}
+        <Animated.View
+          style={{
+            opacity: titleOpacity,
+            transform: [{ translateY: titleY }],
+          }}
+          className="items-center mb-2"
+        >
+          <Text className="text-4xl font-black text-slate-900 tracking-tight">
+            PrintPix
+          </Text>
+        </Animated.View>
+
+        {/* Tagline */}
+        <Animated.View style={{ opacity: taglineOpacity }} className="items-center mb-8">
+          <Text className="text-xs font-bold text-blue-600 uppercase tracking-widest text-center">
+            AI Passport & Print Studio
+          </Text>
+
+          <View className="flex-row items-center mt-3 gap-1.5">
+            <View className="w-6 h-0.5 bg-slate-200 rounded-full" />
+            <View className="w-2 h-2 rounded-full bg-blue-600" />
+            <View className="w-6 h-0.5 bg-slate-200 rounded-full" />
+          </View>
+        </Animated.View>
+
+        {/* Animated Progress Bar */}
+        <View className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mb-2">
+          <Animated.View
+            style={{
+              height: "100%",
+              width: barWidth,
+              backgroundColor: "#2563EB",
+              borderRadius: 999,
+            }}
+          />
         </View>
-      </Animated.View>
 
-      {/* Brand name */}
-      <Animated.View style={{ opacity: titleOpacity, transform: [{ translateY: titleY }], alignItems: "center", marginBottom: 10 }}>
-        <Text style={{ fontSize: 38, fontWeight: "900", color: "#111", letterSpacing: -0.5 }}>
-          PrintPix
+        <Text className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-2">
+          Initializing Engine...
         </Text>
-      </Animated.View>
-
-      {/* Tagline */}
-      <Animated.View style={{ opacity: taglineOpacity, alignItems: "center", marginBottom: 60 }}>
-        <Text style={{ color: "#9ca3af", fontSize: 14, fontWeight: "600", textAlign: "center" }}>
-          Professional Passport & Print Studio
-        </Text>
-        <View style={{ flexDirection: "row", alignItems: "center", marginTop: 14, gap: 6 }}>
-          <View style={{ width: 28, height: 1.5, backgroundColor: "#e5e7eb", borderRadius: 2 }} />
-          <View style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: "#d1d5db" }} />
-          <View style={{ width: 28, height: 1.5, backgroundColor: "#e5e7eb", borderRadius: 2 }} />
-        </View>
-      </Animated.View>
-
-      {/* Progress bar */}
-      <View style={{ width: "100%", height: 3, backgroundColor: "#f3f4f6", borderRadius: 999, overflow: "hidden" }}>
-        <Animated.View style={{ height: "100%", width: barWidth, backgroundColor: "#111", borderRadius: 999 }} />
       </View>
-      <Text style={{ color: "#c0c0c0", fontSize: 11, fontWeight: "600", marginTop: 12 }}>
-        Loading...
-      </Text>
 
-      {/* Bottom */}
-      <View style={{ position: "absolute", bottom: 44, alignItems: "center" }}>
-        <Text style={{ color: "#d1d5db", fontSize: 11, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase" }}>
-          600 DPI · Ultra HD · AI Powered
-        </Text>
+      {/* Bottom Specs Badge */}
+      <View className="absolute bottom-10 items-center">
+        <View className="px-4 py-2 rounded-full bg-slate-50 border border-slate-200 shadow-sm flex-row items-center gap-2">
+          <Ionicons name="shield-checkmark" size={14} color="#059669" />
+          <Text className="text-[11px] font-extrabold text-slate-600 uppercase tracking-widest">
+            600 DPI • Ultra HD • Govt Compliant
+          </Text>
+        </View>
       </View>
     </View>
   );

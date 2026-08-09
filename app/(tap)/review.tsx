@@ -15,15 +15,15 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 
-import StarRating from "@/app/components/feedback/StarRating";
-import FeedbackCard from "@/app/components/feedback/FeedbackCard";
-import RatingSummaryBanner from "@/app/components/feedback/RatingSummaryBanner";
+import StarRating from "@/components/feedback/StarRating";
+import FeedbackCard from "@/components/feedback/FeedbackCard";
+import RatingSummaryBanner from "@/components/feedback/RatingSummaryBanner";
 import {
   useTopFeedback,
   useAverageRating,
   useSubmitFeedback,
-} from "@/app/hooks/useFeedback";
-import { AverageRating, FeedbackItem, SubmitFeedbackPayload } from "@/app/types/feedback.types";
+} from "@/hooks/useFeedback";
+import { AverageRating, FeedbackItem, SubmitFeedbackPayload } from "@/types/feedback.types";
 
 // ─── shared styles ────────────────────────────────────────────────────────────
 const inputStyle = {

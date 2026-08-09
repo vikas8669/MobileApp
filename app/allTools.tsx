@@ -1,11 +1,6 @@
-import { Text, View } from 'react-native';
+import React from 'react';
+import { EditorWorkspace } from '@/components/editor/EditorWorkspace';
 
-const Passport = () => {
-    return (
-        <View className="flex-1 items-center justify-center text-4xl font-extrabold">
-           <Text >All Tool Here</Text> 
-        </View>
-    );
+export default function RootAllToolsScreen() {
+  return <EditorWorkspace />;
 }
-
-export default Passport;

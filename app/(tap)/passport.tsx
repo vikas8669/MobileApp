@@ -4,14 +4,14 @@ import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
-import ImagePickerCard from "@/app/components/passport/ImagePickerCard";
-import PhotoSizeSelector from "@/app/components/passport/PhotoSizeSelector";
-import CopiesSelector from "@/app/components/passport/CopiesSelector";
-import ActionButton from "@/app/components/passport/ActionButton";
+import ImagePickerCard from "@/components/passport/ImagePickerCard";
+import PhotoSizeSelector from "@/components/passport/PhotoSizeSelector";
+import CopiesSelector from "@/components/passport/CopiesSelector";
+import ActionButton from "@/components/passport/ActionButton";
 
-import { passportSizes } from "@/app/utils/passportSizes";
-import { PassportSize } from "@/app/utils/types";
-import { checkBackendHealth } from "@/app/utils/api";
+import { passportSizes } from "@/utils/passportSizes";
+import { PassportSize } from "@/utils/types";
+import { checkBackendHealth } from "@/utils/api";
 
 export default function PassportScreen() {
   const [imageUri, setImageUri] = useState<string>();
@@ -138,16 +138,6 @@ export default function PassportScreen() {
         onClearImage={() => setImageUri(undefined)}
       />
 
-      {/* Prominent Action Button Right Under Photo Picker */}
-      {/* <View className="mx-5 mt-4">
-        <ActionButton
-          title={imageUri ? "Continue to Adjust Position →" : "Upload Photo to Continue"}
-          onPress={openEditor}
-          disabled={!imageUri}
-          icon={<Ionicons name="arrow-forward" size={20} color="white" />}
-        />
-      </View> */}
-
       {/* Passport Size Selector */}
       <PhotoSizeSelector
         sizes={passportSizes}
@@ -158,13 +148,14 @@ export default function PassportScreen() {
       {/* Copies Selector */}
       <CopiesSelector copies={copies} onChange={setCopies} />
 
-      {/* Additional Action Button at Bottom of Options */}
-      <View className="mx-5 mt-6 mb-3 bg-blue-600 text-white px-4 py-4 rounded-full text-center flex justify-center items-center">
+      {/* Action Button at Bottom of Options */}
+      <View className="mx-5 mt-6 mb-3 bg-blue-600 flex-row py-4 px-4 justify-center items-center rounded-3xl">
+        <Ionicons name={imageUri ? "arrow-forward" : "images-outline"} size={20} color="white" />
         <ActionButton
-          title={imageUri ? "Continue to Adjust Position →" : "Upload Photo to Continue"}
-          onPress={openEditor}
-          disabled={!imageUri}
-          // icon={<Ionicons name="arrow-forward" size={20} color="white" />}
+          title={imageUri ? "Continue to Adjust Position" : "Upload Photo to Continue"}
+          onPress={imageUri ? openEditor : pickFromGallery}
+          disabled={false}
+          // icon={}
         />
       </View>
 

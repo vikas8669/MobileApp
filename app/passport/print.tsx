@@ -3,16 +3,16 @@ import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useLocalSearchParams, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 // import * as Print from "expo-print";
-import { uploadImageToBackend } from "@/app/utils/api";
-import CopiesSelector from "@/app/components/passport/CopiesSelector";
-import PreviewSheet from "@/app/components/passport/PreviewSheet";
-import ActionButton from "@/app/components/passport/ActionButton";
+import { uploadImageToBackend } from "@/utils/api";
+import CopiesSelector from "@/components/passport/CopiesSelector";
+import PreviewSheet from "@/components/passport/PreviewSheet";
+import ActionButton from "@/components/passport/ActionButton";
 
-import { passportSizes } from "@/app/utils/passportSizes";
-import { PaperSize } from "@/app/utils/types";
-// import { generatePdf } from "@/app/utils/generatePdf";
-import { downloadPdf } from "../utils/pdfDownload";
-import { useGeneratePrintPdf } from "../hooks/usePrint";
+import { passportSizes } from "@/utils/passportSizes";
+import { PaperSize } from "@/utils/types";
+// import { generatePdf } from "@/utils/generatePdf";
+import { downloadPdf } from "@/utils/pdfDownload";
+import { useGeneratePrintPdf } from "@/hooks/usePrint";
 
 import {
   Modal,

@@ -1,89 +1,51 @@
-// import { Ionicons } from "@expo/vector-icons";
-import { Link, } from "expo-router";
 import React from "react";
 import { ScrollView, Text, View } from "react-native";
-import HomeHeader from "../components/home/HomeHeader";
-import AiBanner from "../components/home/AiBanner";
-import QuickActionsGrid from "../components/home/QuickActionItem";
-import PremiumCard from "../components/home/PremiumCard";
-import RecentProjects from "../components/home/RecentProjects";
+import { Link } from "expo-router";
+import HomeHeader from "@/components/home/HomeHeader";
+import HomeCarousel from "@/components/home/HomeCarousel";
+import QuickActionsGrid from "@/components/home/QuickActionItem";
+import PremiumCard from "@/components/home/PremiumCard";
+import RecentProjects from "@/components/home/RecentProjects";
 
+export default function Index() {
+  return (
+    <ScrollView className="flex-1 bg-slate-50" showsVerticalScrollIndicator={false}>
+      <View className="px-4 pt-4 pb-12">
+        {/* Curved Header */}
+        <HomeHeader />
 
-const Index = () => {
+        {/* Top Auto-sliding Curved Carousel */}
+        <HomeCarousel />
 
-    const data = [
-        {
-            title: "Photo Editor",
-            image: require("../../assets/expo-5.jpg"),
-        },
-        {
-            title: "Passport Photo",
-            image: require("../../assets/expo-6.jpg"),
-        },
-        {
-            title: "AI Remove BG",
-            // image: require("../../assets/vikas.jpg"),
-        },
-        {
-            title: "AI Remove BG",
-            image: require("../../assets/expo-7.jpg"),
-        },
-        {
-            title: "Collage",
-            image: require("../../assets/expo-4.jpg"),
-        },
-    ];
+        {/* Quick Actions Grid */}
+        <View className="flex-row justify-between items-center mb-3 mt-2">
+          <Text className="font-black text-base text-slate-900">
+            Quick Actions
+          </Text>
 
-    const onPressKey = () => {
-        alert("Commin soon...")
-    }
+          <Link href="/allTools" className="font-extrabold text-xs text-blue-600">
+            All Tools ➜
+          </Link>
+        </View>
 
-    return (
+        <QuickActionsGrid />
 
-        <ScrollView className="flex-1 bg-white">
-            <View className="px-4 pt-6">
+        {/* Recent / Featured Projects */}
+        <View className="flex-row justify-between items-center mb-3 mt-6">
+          <Text className="font-black text-base text-slate-900">
+            Recent Presets
+          </Text>
 
-                <HomeHeader />
+          <Link href="/allTools" className="font-extrabold text-xs text-blue-600">
+            See All ➜
+          </Link>
+        </View>
 
-                <AiBanner />
+        <RecentProjects />
 
-                {/* Quick Actions */}
-                <View className="flex-row justify-between mt-6 mb-4">
-                    <Text className="font-extrabold text-[#2D3A3A]">
-                        Quick Actions
-                    </Text>
-
-                    <Link
-                        href="/allTools"
-                        className="font-bold text-[#040F0F]"
-                    >
-                        All Tools ➜
-                    </Link>
-                </View>
-
-                <QuickActionsGrid />
-
-                {/* Recent Projects */}
-                <View className="flex-row justify-between mt-8 mb-4">
-                    <Text className="font-extrabold text-[#2D3A3A]">
-                        Recent Projects
-                    </Text>
-
-                    <Link
-                        href="/allTools"
-                        className="font-bold text-[#040F0F]"
-                    >
-                        See All ➜
-                    </Link>
-                </View>
-
-                <RecentProjects />
-
-                <PremiumCard />
-
-            </View>
-        </ScrollView>
-    );
-};
-
-export default Index;
+        {/* Premium Banner */}
+        <PremiumCard />
+      </View>
+    </ScrollView>
+  );
+}
