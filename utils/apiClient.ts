@@ -1,4 +1,6 @@
 import { API_CONFIG, buildApiUrl } from "@/config/api.config";
+import { File } from "expo-file-system";
+import { Platform } from "react-native";
 
 function getAuthService() {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -118,6 +120,34 @@ export const apiClient = {
   },
 
   /**
+   * PUT
+   */
+  async put<T = any>(
+    endpoint: string,
+    body?: any,
+    options?: RequestOptions
+  ): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, {
+      ...options,
+      method: "PUT",
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  },
+
+  /**
+   * DELETE
+   */
+  async delete<T = any>(
+    endpoint: string,
+    options?: RequestOptions
+  ): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, {
+      ...options,
+      method: "DELETE",
+    });
+  },
+
+  /**
    * Multipart Upload
    */
   async upload<T = any>(
@@ -131,16 +161,22 @@ export const apiClient = {
 
     const filename = fileUri.split("/").pop() || "upload.jpg";
     const match = /\.(\w+)$/.exec(filename);
-    const type = match ? `image/${match[1]}` : "image/jpeg";
+    const type = match ? `image/${match[1].toLowerCase()}` : "image/jpeg";
 
     const formData = new FormData();
 
-    // @ts-ignore
-    formData.append(fieldName, {
-      uri: fileUri,
-      name: filename,
-      type,
-    });
+    try {
+      const response = await fetch(fileUri);
+      const blob = await response.blob();
+      formData.append(fieldName, blob, filename);
+    } catch (blobError) {
+      console.warn("Blob fetch failed, falling back to react-native file object:", blobError);
+      formData.append(fieldName, {
+        uri: fileUri,
+        name: filename,
+        type,
+      } as any);
+    }
 
     if (extraData) {
       Object.entries(extraData).forEach(([key, value]) => {

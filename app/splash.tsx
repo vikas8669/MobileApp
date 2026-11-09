@@ -56,7 +56,7 @@ export default function SplashScreen() {
 
   return (
     <View className="flex-1 bg-white items-center justify-center px-8 relative overflow-hidden">
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+      <StatusBar barStyle="dark-content" />
 
       {/* Decorative Soft Blue & Indigo Glowing Circles */}
       <View className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-blue-100/60 blur-3xl pointer-events-none" />

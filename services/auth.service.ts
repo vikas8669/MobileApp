@@ -59,6 +59,12 @@ export const authService = {
     return getItem(ACCESS_TOKEN_KEY);
   },
 
+  async isAuthenticated(): Promise<boolean> {
+    const token = await getItem(ACCESS_TOKEN_KEY);
+    const user = await this.getUser();
+    return !!(token && user);
+  },
+
   async getRefreshToken(): Promise<string | null> {
     return getItem(REFRESH_TOKEN_KEY);
   },

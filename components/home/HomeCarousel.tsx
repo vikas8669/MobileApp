@@ -3,6 +3,7 @@ import {
   View,
   Text,
   ScrollView,
+  type ScrollViewInstance,
   TouchableOpacity,
   useWindowDimensions,
   NativeSyntheticEvent,
@@ -74,7 +75,7 @@ export default function HomeCarousel() {
   const { width: windowWidth } = useWindowDimensions();
   const cardWidth = Math.min(windowWidth - 32, 440);
   const [activeIndex, setActiveIndex] = useState<number>(0);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
   const router = useRouter();
 
   // Auto scroll effect
@@ -168,7 +169,7 @@ export default function HomeCarousel() {
         {CAROUSEL_SLIDES.map((_, idx) => (
           <View
             key={idx}
-            className={`h-2 rounded-full transition-all ${
+            className={`h-2 rounded-full ${
               activeIndex === idx
                 ? 'w-7 bg-blue-600'
                 : 'w-2 bg-slate-300 dark:bg-slate-700'

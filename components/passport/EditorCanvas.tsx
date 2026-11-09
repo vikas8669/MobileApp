@@ -1,5 +1,6 @@
 import React, { memo, useCallback } from "react";
-import { Image, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { PhotoTransform } from "@/utils/types";
 import * as Haptics from "expo-haptics";
@@ -82,7 +83,7 @@ const EditorCanvas = memo(function EditorCanvas({
                   { scale: transform.scale },
                 ],
               }}
-              resizeMode="cover"
+              contentFit="cover"
             />
           </View>
         ) : (

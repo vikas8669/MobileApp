@@ -455,7 +455,7 @@ export default function ReviewScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: "#f9fafb" }}>
-      <StatusBar barStyle="dark-content" backgroundColor="#f9fafb" />
+      <StatusBar barStyle="dark-content" />
       <FlatList
         data={safeData}
         renderItem={renderItem}
@@ -468,7 +468,7 @@ export default function ReviewScreen() {
             avgError={avgError}
             reviewCount={reviewCount}
             isRefetching={isRefetching}
-            onRefresh={refetch}
+            onRefresh={() => { refetch(); }}
             onFormSuccess={handleFormSuccess}
           />
         }
@@ -479,7 +479,7 @@ export default function ReviewScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
-            onRefresh={refetch}
+            onRefresh={() => { refetch(); }}
             tintColor="#111"
             colors={["#111"]}
           />

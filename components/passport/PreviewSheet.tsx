@@ -1,5 +1,6 @@
 import React, { memo, useMemo } from "react";
-import { Image, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Image } from "expo-image";
 import { PaperSize, PassportSize } from "@/utils/types";
 
 interface Props {
@@ -64,7 +65,7 @@ const PreviewSheet = memo(function PreviewSheet({
                 <Image
                   source={{ uri: imageUri }}
                   className="w-full h-full"
-                  resizeMode="cover"
+                  contentFit="cover"
                 />
               ) : (
                 <View className="flex-1 bg-slate-100 items-center justify-center">

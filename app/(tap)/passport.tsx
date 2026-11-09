@@ -34,12 +34,17 @@ export default function PassportScreen() {
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
-      quality: 1,
+      quality: 0.9,
       allowsEditing: false,
+      base64: true,
     });
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
-      setImageUri(result.assets[0].uri);
+      const asset = result.assets[0];
+      const uri = asset.base64
+        ? `data:image/jpeg;base64,${asset.base64}`
+        : asset.uri;
+      setImageUri(uri);
     }
   };
 
@@ -51,12 +56,17 @@ export default function PassportScreen() {
     }
 
     const result = await ImagePicker.launchCameraAsync({
-      quality: 1,
+      quality: 0.9,
       allowsEditing: false,
+      base64: true,
     });
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
-      setImageUri(result.assets[0].uri);
+      const asset = result.assets[0];
+      const uri = asset.base64
+        ? `data:image/jpeg;base64,${asset.base64}`
+        : asset.uri;
+      setImageUri(uri);
     }
   };
 

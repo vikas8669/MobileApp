@@ -13,14 +13,22 @@ import { GovtPresetsModal } from "./GovtPresetsModal";
 const actions = [
   {
     id: "1",
+    title: "Resume Maker",
+    icon: "document-text-outline",
+    color: "#2563EB",
+    badge: "NEW",
+    route: "/resume",
+  },
+  {
+    id: "2",
     title: "Editor Workshop",
     icon: "options-outline",
-    color: "#2563EB",
+    color: "#4F46E5",
     badge: "PRO",
     route: "/allTools",
   },
   {
-    id: "2",
+    id: "3",
     title: "AI Remove BG",
     icon: "sparkles",
     color: "#9333EA",
@@ -28,7 +36,7 @@ const actions = [
     route: "/allTools",
   },
   {
-    id: "3",
+    id: "4",
     title: "Govt Presets",
     icon: "card-outline",
     color: "#059669",
@@ -36,7 +44,7 @@ const actions = [
     action: "govt-presets-modal",
   },
   {
-    id: "4",
+    id: "5",
     title: "A4 Passport Print",
     icon: "print-outline",
     color: "#D97706",
@@ -44,19 +52,11 @@ const actions = [
     route: "/passport",
   },
   {
-    id: "5",
+    id: "6",
     title: "KB Resizer",
     icon: "resize-outline",
     color: "#DC2626",
     badge: "Target",
-    route: "/allTools",
-  },
-  {
-    id: "6",
-    title: "All Tools",
-    icon: "grid-outline",
-    color: "#4F46E5",
-    badge: "Full",
     route: "/allTools",
   },
 ];
@@ -88,7 +88,7 @@ export default function QuickActionsGrid() {
                 router.push(item.route as any);
               }
             }}
-            className="bg-white rounded-3xl p-3.5 items-center justify-between border border-slate-100 shadow-sm active:scale-95 transition-all"
+            className="bg-white rounded-3xl p-3.5 items-center justify-between border border-slate-100 shadow-sm active:scale-95"
             style={{
               width: cardWidth,
               minHeight: 115,

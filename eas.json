@@ -7,27 +7,15 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://printpix.onrender.com",
-        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "218794675967-41ruerb9cnbiq62lo2kma37ivabb87fr.apps.googleusercontent.com",
-        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "218794675967-93kkibjju35e4caopq6s7ghe9per5m8k.apps.googleusercontent.com"
-      }
+      "environment": "development"
     },
     "preview": {
       "distribution": "internal",
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://printpix.onrender.com",
-        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "218794675967-41ruerb9cnbiq62lo2kma37ivabb87fr.apps.googleusercontent.com",
-        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "218794675967-93kkibjju35e4caopq6s7ghe9per5m8k.apps.googleusercontent.com"
-      }
+      "environment": "preview"
     },
     "production": {
       "autoIncrement": true,
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://printpix.onrender.com",
-        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "218794675967-41ruerb9cnbiq62lo2kma37ivabb87fr.apps.googleusercontent.com",
-        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "218794675967-93kkibjju35e4caopq6s7ghe9per5m8k.apps.googleusercontent.com"
-      }
+      "environment": "production"
     }
   },
   "submit": {

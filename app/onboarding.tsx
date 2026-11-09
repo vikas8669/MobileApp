@@ -7,7 +7,6 @@ import {
   StatusBar,
   Text,
   View,
-  ViewToken,
 } from "react-native";
 import { router, Stack } from "expo-router";
 import * as SecureStore from "expo-secure-store";
@@ -166,8 +165,8 @@ export default function OnboardingScreen() {
   }, [handleFinish]);
 
   const onViewableItemsChanged = useRef(
-    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
-      if (viewableItems.length > 0 && viewableItems[0].index !== null) {
+    ({ viewableItems }: { viewableItems: Array<{ index?: number | null }> }) => {
+      if (viewableItems.length > 0 && viewableItems[0].index != null) {
         setCurrentIndex(viewableItems[0].index);
       }
     }
@@ -178,7 +177,7 @@ export default function OnboardingScreen() {
   return (
     <View className="flex-1 bg-white">
       <Stack.Screen options={{ headerShown: false }} />
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+      <StatusBar barStyle="dark-content" />
 
       {/* Header Bar - Positioned slightly lower for clean spacing */}
       <View className="flex-row items-center justify-between px-6 pt-16 pb-4">
@@ -224,7 +223,7 @@ export default function OnboardingScreen() {
             return (
               <View
                 key={i}
-                className={`h-2 rounded-full transition-all ${
+                className={`h-2 rounded-full ${
                   active ? "w-8 bg-blue-600" : "w-2 bg-slate-200"
                 }`}
               />

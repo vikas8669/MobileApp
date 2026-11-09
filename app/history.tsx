@@ -99,7 +99,7 @@ export default function HistoryScreen() {
   return (
     <SafeAreaView className="flex-1 bg-white">
       <Stack.Screen options={{ headerShown: false }} />
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+      <StatusBar barStyle="dark-content" />
 
       {/* Header */}
       <View className="bg-white pt-10 pb-4 px-6 border-b border-slate-100 flex-row items-center justify-between">

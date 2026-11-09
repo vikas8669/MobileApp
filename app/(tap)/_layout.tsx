@@ -52,31 +52,37 @@ const Layout = () => {
                 <Tabs.Screen name='index' options={{
                     title: "Home",
                     tabBarIcon: ({ color, size }) => (
-                        <Ionicons name="home" size={size} color={color} />
+                        <Ionicons name="home" size={size} color={typeof color === 'string' ? color : '#2563EB'} />
                     ),
                 }} />
                 <Tabs.Screen name='passport' options={{
                     title: "Passport",
                     tabBarIcon: ({ color, size }) => (
-                        <Ionicons name="card" size={size} color={color} />
+                        <Ionicons name="card" size={size} color={typeof color === 'string' ? color : '#2563EB'} />
+                    ),
+                }} />
+                <Tabs.Screen name='resume' options={{
+                    title: "Resume",
+                    tabBarIcon: ({ color, size }) => (
+                        <Ionicons name="document-text-outline" size={size} color={typeof color === 'string' ? color : '#2563EB'} />
                     ),
                 }} />
                 <Tabs.Screen name='review' options={{
                     title: "Review",
                     tabBarIcon: ({ color, size }) => (
-                        <Ionicons name="create-outline" size={size} color={color} />
+                        <Ionicons name="create-outline" size={size} color={typeof color === 'string' ? color : '#2563EB'} />
                     ),
                 }} />
                 <Tabs.Screen name='allTools' options={{
                     title: "All Tools",
                     tabBarIcon: ({ color, size }) => (
-                        <Ionicons name="grid-outline" size={size} color={color} />
+                        <Ionicons name="grid-outline" size={size} color={typeof color === 'string' ? color : '#2563EB'} />
                     ),
                 }} />
                 <Tabs.Screen name='profile' options={{
                     title: "Profile",
                     tabBarIcon: ({ color, size }) => (
-                        <Ionicons name="person-circle" size={size} color={color} />
+                        <Ionicons name="person-circle" size={size} color={typeof color === 'string' ? color : '#2563EB'} />
                     ),
                 }} />
             </Tabs>

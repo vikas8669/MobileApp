@@ -32,7 +32,8 @@ export default function RootLayout() {
           <Stack.Screen name="passport/editors" options={{ title: "Adjust Photo Position", headerTitle: "Adjust Photo Position" }} />
           <Stack.Screen name="passport/print" options={{ title: "Print & Share PDF", headerTitle: "Print & Share PDF" }} />
           <Stack.Screen name="passport/faceGuide" options={{ title: "Official Compliance Guide", headerTitle: "Official Compliance Guide" }} />
-          <Stack.Screen name="passport/passportSheet" options={{ title: "Passport Sheet Layout", headerTitle: "Passport Sheet Layout" }} />
+          {/* Resume Maker Sub-Screens */}
+          <Stack.Screen name="resume" options={{ headerShown: false }} />
         </Stack>
       </QueryProvider>
     </SafeAreaProvider>

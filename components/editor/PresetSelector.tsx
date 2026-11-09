@@ -51,7 +51,7 @@ export const PresetSelector: React.FC<PresetSelectorProps> = ({
                   key={preset.name}
                   activeOpacity={0.7}
                   onPress={() => onSelectPreset(preset)}
-                  className={`w-full p-3.5 rounded-xl border flex-row items-center justify-between transition-all ${
+                  className={`w-full p-3.5 rounded-xl border flex-row items-center justify-between ${
                     isSelected
                       ? 'border-blue-600 bg-blue-50/70'
                       : 'border-slate-200 bg-white'

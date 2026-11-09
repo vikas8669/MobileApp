@@ -6,19 +6,45 @@ import { Platform } from "react-native";
  * - Android Emulator: http://10.0.2.2:5000
  * - Physical Device: Set EXPO_PUBLIC_API_URL in .env (e.g. http://192.168.1.100:5000)
  */
+// const getDefaultBaseUrl = (): string => {
+//   if (process.env.EXPO_PUBLIC_API_URL) {
+//     const trimmed = process.env.EXPO_PUBLIC_API_URL.trim();
+//     // On physical mobile device or Android, localhost points to the phone (127.0.0.1)
+//     // where no server exists. Fallback to production Render backend unless running on web/simulator.
+//     if (
+//       Platform.OS === "android" &&
+//       (trimmed.includes("localhost") || trimmed.includes("127.0.0.1"))
+//     ) {
+//       return "https://printpix.onrender.com";
+//     }
+//     return trimmed;
+//   }
+//   // Standalone production APK default fallback URL
+//   return "https://printpix.onrender.com";
+// };
+
+// export const API_CONFIG = {
+//   BASE_URL: getDefaultBaseUrl(),
+//   TIMEOUT_MS: 45000,
+//   HEADERS: {
+//     Accept: "application/json",
+//     "Content-Type": "application/json",
+//   },
+// };
+
+
+
+
+
+
 const getDefaultBaseUrl = (): string => {
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL;
+  const url = process.env.EXPO_PUBLIC_API_URL?.trim();
+
+  if (!url) {
+    throw new Error("EXPO_PUBLIC_API_URL is not configured");
   }
-  // In dev mode without EXPO_PUBLIC_API_URL set, use local emulator/localhost
-  if (__DEV__) {
-    if (Platform.OS === "android") {
-      return "http://10.0.2.2:5000";
-    }
-    return "http://localhost:5000";
-  }
-  // Standalone production APK default fallback URL
-  return "https://printpix.onrender.com";
+
+  return url.replace(/\/+$/, "");
 };
 
 export const API_CONFIG = {
@@ -29,6 +55,7 @@ export const API_CONFIG = {
     "Content-Type": "application/json",
   },
 };
+
 console.log("API_CONFIG =", API_CONFIG);
 
 /**
@@ -73,6 +100,17 @@ export const API_ENDPOINTS = {
     AVERAGE: "/api/feedback/average",
     RESOLVED: "/api/feedback/resolved",
     RESOLVE: (id: string) => `/api/feedback/${id}/resolve`,
+  },
+
+  // Resume builder & payment endpoints
+  RESUMES: {
+    BASE: "/api/resumes",
+    BY_ID: (id: string) => `/api/resumes/${id}`,
+    PAYMENT_STATUS: (id?: string) =>
+      id ? `/api/resumes/payment/status?resumeId=${id}` : "/api/resumes/payment/status",
+    PAYMENT_ORDER: "/api/resumes/payment/order",
+    PAYMENT_VERIFY: "/api/resumes/payment/verify",
+    CONSUME_CREDIT: "/api/resumes/consume-credit",
   },
 };
 

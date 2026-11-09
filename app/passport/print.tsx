@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useLocalSearchParams, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-// import * as Print from "expo-print";
+import * as Print from "expo-print";
 import { uploadImageToBackend } from "@/utils/api";
 import CopiesSelector from "@/components/passport/CopiesSelector";
 import PreviewSheet from "@/components/passport/PreviewSheet";
@@ -10,7 +10,7 @@ import ActionButton from "@/components/passport/ActionButton";
 
 import { passportSizes } from "@/utils/passportSizes";
 import { PaperSize } from "@/utils/types";
-// import { generatePdf } from "@/utils/generatePdf";
+import { generatePdf } from "@/utils/generatePdf";
 import { downloadPdf } from "@/utils/pdfDownload";
 import { useGeneratePrintPdf } from "@/hooks/usePrint";
 
@@ -64,141 +64,66 @@ export default function PrintScreen() {
 
 
 const printPdfMutation = useGeneratePrintPdf();
-const handleGeneratePdf = async()=>{
 
-try{
+  const handleGeneratePdf = async () => {
+    if (!image) {
+      Alert.alert("Missing Image", "Please select a photo first.");
+      return;
+    }
 
- setLoading(true);
+    try {
+      setLoading(true);
 
+      // 1. Instant on-device local high-resolution PDF generation via expo-print & expo-sharing
+      try {
+        await generatePdf({
+          imageUri: image,
+          copies,
+          passportSize: selectedSize,
+          paperSize,
+          showCutLines,
+        });
+        return;
+      } catch (localError) {
+        console.warn("Local PDF generation fallback to backend:", localError);
+      }
 
- // 1. Upload image
- console.log("Image URI vikas============:", image);
- const uploadResponse = await uploadImageToBackend(image);
-console.log("Upload response:", uploadResponse);
+      // 2. Fallback to backend PDF generation if local spooler fails
+      const uploadResponse = await uploadImageToBackend(image);
+      if (uploadResponse.success && uploadResponse.data?.originalPath) {
+        const response = await printPdfMutation.mutateAsync({
+          images: [uploadResponse.data.originalPath],
+          copies,
+          gapMm: 2,
+        });
 
- if(!uploadResponse.success){
+        if (response.success && response.downloadUrl) {
+          await downloadPdf(response.downloadUrl);
+          return;
+        }
+      }
 
-   throw new Error(
-    "Image upload failed"
-   );
+      throw new Error("Could not generate PDF sheet.");
+    } catch (error: any) {
+      console.log("PDF ERROR", error);
+      Alert.alert("Error", error.message || "PDF generation failed");
+    } finally {
+      setLoading(false);
+    }
+  };
 
- }
-
-
- const backendImage =
- uploadResponse.data?.originalPath;
-
-
- if(!backendImage){
-
-   throw new Error(
-    "No image path returned"
-   );
-
- }
-
-
- // 2. Generate PDF
-
- const response =
- await printPdfMutation.mutateAsync({
-
-    images:[
-      backendImage
-    ],
-
-    copies,
-
-    gapMm:2
-
- });
-
-
- if(response.success && response.downloadUrl){
-
-    await downloadPdf(
-      response.downloadUrl
-    );
-
- }
-
-
-}
-catch(error){
-
- console.log(
-  "PDF ERROR",
-  error
- );
-
-
- Alert.alert(
-  "Error",
-  "PDF generation failed"
- );
-
-}
-finally{
-
- setLoading(false);
-
-}
-
-};
   const handleDirectPrint = async () => {
-    console.log("Print button clicked");
     if (!image) return;
 
     try {
       setLoading(true);
-      const photoWidthMm =
-        selectedSize.unit === "inch"
-          ? selectedSize.width * 25.4
-          : selectedSize.width;
-      const photoHeightMm =
-        selectedSize.unit === "inch"
-          ? selectedSize.height * 25.4
-          : selectedSize.height;
-
-      const html = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <style>
-            body {
-              display: flex;
-              flex-wrap: wrap;
-              padding: 10mm;
-              gap: 2mm;
-            }
-            .photo {
-              width: ${photoWidthMm}mm;
-              height: ${photoHeightMm}mm;
-              box-sizing: border-box;
-              ${showCutLines ? "border: 0.5pt dashed #94a3b8;" : ""}
-            }
-            img {
-              width: 100%;
-              height: 100%;
-              object-fit: cover;
-            }
-          </style>
-        </head>
-        <body>
-          ${Array.from({ length: copies })
-          .map(
-            () => `
-              <div class="photo">
-                <img src="${image}" />
-              </div>
-            `
-          )
-          .join("")}
-        </body>
-        </html>
-      `;
-
-      // await Print.printAsync({ html });
+      await generatePdf({
+        imageUri: image,
+        copies,
+        passportSize: selectedSize,
+        paperSize,
+        showCutLines,
+      });
     } catch (error: any) {
       console.error("Direct print failed:", error);
       Alert.alert("Error", "Direct printing failed.");
