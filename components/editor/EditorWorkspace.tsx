@@ -14,7 +14,7 @@ import { useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
-import ImageResizer from 'react-native-image-resizer';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { PresetSelector } from './PresetSelector';
 import { ResizeControls } from './ResizeControls';
@@ -484,15 +484,42 @@ export function EditorWorkspace() {
     // Local Device Resizing Fallback if backend didn't return
     if (!resultUri) {
       try {
-        const resizeRes = await ImageResizer.createResizedImage(
-          originalImageUri,
-          targetW,
-          targetH,
-          format.toUpperCase() === 'PNG' ? 'PNG' : format.toUpperCase() === 'WEBP' ? 'WEBP' : 'JPEG',
-          quality,
-          0,
-          undefined
-        );
+        const saveFormat =
+          format === 'png'
+            ? SaveFormat.PNG
+            : format === 'webp'
+            ? SaveFormat.WEBP
+            : SaveFormat.JPEG;
+
+        const resizeLocally = async (w: number, h: number, q: number) => {
+          const context = ImageManipulator.manipulate(originalImageUri);
+          let rendered: Awaited<ReturnType<typeof context.renderAsync>> | null = null;
+          try {
+            rendered = await context.resize({ width: w, height: h }).renderAsync();
+            const saved = await rendered.saveAsync({
+              compress: Math.max(0.05, Math.min(1, q / 100)),
+              format: saveFormat,
+            });
+
+            let size = 0;
+            if (Platform.OS !== 'web') {
+              const info = await FileSystem.getInfoAsync(saved.uri);
+              if (info.exists && !info.isDirectory) {
+                size = info.size;
+              }
+            } else {
+              const res = await fetch(saved.uri);
+              const blob = await res.blob();
+              size = blob.size;
+            }
+            return { uri: saved.uri, size };
+          } finally {
+            rendered?.release();
+            context.release();
+          }
+        };
+
+        const resizeRes = await resizeLocally(targetW, targetH, quality);
 
         let finalUri = resizeRes.uri;
         let finalSize = resizeRes.size;
@@ -508,15 +535,7 @@ export function EditorWorkspace() {
               currentW = Math.max(60, Math.round(currentW * 0.8));
               currentH = Math.max(60, Math.round(currentH * 0.8));
             }
-            const retryRes = await ImageResizer.createResizedImage(
-              originalImageUri,
-              currentW,
-              currentH,
-              format.toUpperCase() === 'PNG' ? 'PNG' : format.toUpperCase() === 'WEBP' ? 'WEBP' : 'JPEG',
-              Math.max(5, q),
-              0,
-              undefined
-            );
+            const retryRes = await resizeLocally(currentW, currentH, Math.max(5, q));
             finalUri = retryRes.uri;
             finalSize = retryRes.size;
           }

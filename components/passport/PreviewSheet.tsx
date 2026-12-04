@@ -64,7 +64,7 @@ const PreviewSheet = memo(function PreviewSheet({
               {imageUri ? (
                 <Image
                   source={{ uri: imageUri }}
-                  className="w-full h-full"
+                  style={{ width: "100%", height: "100%" }}
                   contentFit="cover"
                 />
               ) : (

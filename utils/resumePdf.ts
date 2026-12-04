@@ -1,7 +1,10 @@
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { Paths, File } from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
+import { Platform, Alert } from 'react-native';
 import { ResumeData } from '../types/resume';
+
+const { StorageAccessFramework } = FileSystem;
 
 function escapeHtml(text?: string): string {
   if (!text) return '';
@@ -493,12 +496,14 @@ export const generatePdfFile = async (resume: ResumeData): Promise<string> => {
       .trim()
       .replace(/[^a-zA-Z0-9_-]/g, '_');
     const pdfFilename = `${rawName || 'My_Resume'}.pdf`;
-    const targetFile = new File(Paths.cache, pdfFilename);
-    const sourceFile = new File(uri);
-    await sourceFile.copy(targetFile);
-    return targetFile.uri;
+    const targetUri = `${FileSystem.cacheDirectory}${pdfFilename}`;
+    await FileSystem.copyAsync({
+      from: uri,
+      to: targetUri,
+    });
+    return targetUri;
   } catch (e) {
-    console.warn('Could not copy file to cache with .pdf extension:', e);
+    console.warn('Could not copy file to cache with .pdf extension, returning original URI:', e);
     return uri;
   }
 };
@@ -508,21 +513,95 @@ export const printResume = async (resume: ResumeData): Promise<void> => {
   await Print.printAsync({ html });
 };
 
-export const shareResumePdf = async (resume: ResumeData): Promise<void> => {
+/**
+ * High-Level System Download Engine
+ * Asks the user for the download location on Android via StorageAccessFramework (native folder picker)
+ * Falls back to native Sharing (with "Save to Files" / Drive / Device) on iOS & Android
+ */
+export const downloadResumePdf = async (
+  resume: ResumeData,
+  existingPdfUri?: string
+): Promise<{ success: boolean; uri?: string; savedToDirectory?: boolean }> => {
   try {
-    const pdfUri = await generatePdfFile(resume);
+    const rawName = (resume.personal.fullName || 'My_Resume')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, '_');
+    const pdfFilename = `${rawName || 'My_Resume'}.pdf`;
+
+    const pdfUri = existingPdfUri || (await generatePdfFile(resume));
+
+    // 1. Android Native Storage Picker: Ask user which folder they want to save to
+    if (Platform.OS === 'android' && StorageAccessFramework) {
+      try {
+        const permissions = await StorageAccessFramework.requestDirectoryPermissionsAsync();
+        if (permissions.granted) {
+          const base64Data = await FileSystem.readAsStringAsync(pdfUri, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+
+          const createdFileUri = await StorageAccessFramework.createFileAsync(
+            permissions.directoryUri,
+            pdfFilename,
+            'application/pdf'
+          );
+
+          await FileSystem.writeAsStringAsync(createdFileUri, base64Data, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+
+          Alert.alert(
+            'Resume Downloaded! 🎉',
+            `Your resume has been saved as "${pdfFilename}" to your chosen folder.`,
+            [
+              {
+                text: 'View / Share',
+                onPress: async () => {
+                  if (await Sharing.isAvailableAsync()) {
+                    await Sharing.shareAsync(pdfUri, {
+                      mimeType: 'application/pdf',
+                      dialogTitle: 'Share your resume PDF',
+                      UTI: 'com.adobe.pdf',
+                    });
+                  }
+                },
+              },
+              { text: 'Done', style: 'default' },
+            ]
+          );
+
+          return { success: true, uri: createdFileUri, savedToDirectory: true };
+        }
+      } catch (safErr) {
+        console.warn('StorageAccessFramework notice, falling back to system sharing:', safErr);
+      }
+    }
+
+    // 2. iOS or Android Fallback: Native system share sheet (includes "Save to Files" / Google Drive / Device)
     const isAvailable = await Sharing.isAvailableAsync();
     if (isAvailable) {
       await Sharing.shareAsync(pdfUri, {
         mimeType: 'application/pdf',
-        dialogTitle: 'Share your resume PDF',
+        dialogTitle: 'Save or Share Resume PDF',
         UTI: 'com.adobe.pdf',
       });
+      return { success: true, uri: pdfUri };
     } else {
+      // 3. Ultimate Fallback: System Print Dialog (built-in Save as PDF)
       await Print.printAsync({ html: generateResumeHtml(resume) });
+      return { success: true, uri: pdfUri };
     }
-  } catch (error) {
-    console.error('shareResumePdf error, falling back to print dialog:', error);
-    await Print.printAsync({ html: generateResumeHtml(resume) });
+  } catch (err: any) {
+    console.error('downloadResumePdf error:', err);
+    try {
+      await Print.printAsync({ html: generateResumeHtml(resume) });
+      return { success: true };
+    } catch (fallbackErr: any) {
+      Alert.alert('Download Error', err.message || 'Unable to download resume PDF.');
+      return { success: false };
+    }
   }
+};
+
+export const shareResumePdf = async (resume: ResumeData): Promise<void> => {
+  return downloadResumePdf(resume).then(() => {});
 };

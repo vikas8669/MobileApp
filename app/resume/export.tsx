@@ -7,16 +7,17 @@ import {
   Alert,
   TouchableOpacity,
   ScrollView,
+  Modal,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import * as Sharing from 'expo-sharing';
 import * as WebBrowser from 'expo-web-browser';
 import * as LinkingExpo from 'expo-linking';
 import { Button } from '@/components/resume/Button';
 import { useResume } from '@/hooks/useResume';
-import { printResume, generatePdfFile } from '@/utils/resumePdf';
+import { downloadResumePdf, printResume, generatePdfFile } from '@/utils/resumePdf';
 import { resumeApiService, ResumePaymentStatus } from '@/services/resume.service';
 import { authService } from '@/services/auth.service';
 import { buildApiUrl } from '@/config/api.config';
@@ -25,7 +26,7 @@ import { markResumeUnlockedLocally, isResumeUnlockedLocally } from '@/utils/resu
 
 export default function ResumeExportScreen() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, autoDownload } = useLocalSearchParams<{ id?: string; autoDownload?: string }>();
   const { resume } = useResume(id);
 
   const [generating, setGenerating] = useState<boolean>(true);
@@ -42,10 +43,31 @@ export default function ResumeExportScreen() {
   const [isPurchasing, setIsPurchasing] = useState<boolean>(false);
   const [isVerifyingManual, setIsVerifyingManual] = useState<boolean>(false);
 
+  // Active Verification Modal state
+  const [isVerifyingPayment, setIsVerifyingPayment] = useState<boolean>(false);
+  const [verificationStatus, setVerificationStatus] = useState<'polling' | 'pending'>('polling');
+  const [verificationMessage, setVerificationMessage] = useState<string>('Verifying transaction with gateway...');
+
   // Track if unlocked in current session to prevent accidental state overwrite
   const unlockedLocallyRef = useRef<boolean>(false);
+  const autoDownloadTriggeredRef = useRef<boolean>(false);
   const latestResumeIdRef = useRef<string>(resume._id || resume.id);
-  latestResumeIdRef.current = resume._id || resume.id;
+
+  useEffect(() => {
+    latestResumeIdRef.current = resume._id || resume.id;
+  }, [resume._id, resume.id]);
+
+  const redirectToLogin = useCallback(() => {
+    const resumeId = resume._id || id || resume.id;
+    router.push({
+      pathname: '/login',
+      params: {
+        // The export screen re-checks entitlement after authentication and only
+        // starts a download when the server confirms it.
+        redirectTo: `/resume/export?id=${encodeURIComponent(resumeId)}&autoDownload=true`,
+      },
+    });
+  }, [id, resume._id, resume.id, router]);
 
   // Helper to ensure the resume is persisted on backend database
   const ensureBackendResumeId = useCallback(async (): Promise<string> => {
@@ -92,18 +114,22 @@ export default function ResumeExportScreen() {
       if (res.success && statusData) {
         setPaymentStatus(statusData);
         if (isAuth) {
+          // A paid account and a paid document are different things. Only the
+          // document entitlement (or an admin grant) can unlock a PDF here.
           const unlockedOnServer =
             statusData.isFreeAdmin ||
             statusData.isAdmin ||
             statusData.isCurrentResumeUnlocked ||
             (statusData.unlockedResumeIds || []).includes(targetId) ||
-            (resume._id && (statusData.unlockedResumeIds || []).includes(resume._id));
+            (resume._id && (statusData.unlockedResumeIds || []).includes(resume._id)) ||
+            (resume.id && (statusData.unlockedResumeIds || []).includes(resume.id));
 
           const unlockedFinal = unlockedOnServer || isLocal || unlockedLocallyRef.current;
           if (unlockedFinal) {
             unlockedLocallyRef.current = true;
             await markResumeUnlockedLocally(targetId);
             if (resume._id) await markResumeUnlockedLocally(resume._id);
+            if (resume.id) await markResumeUnlockedLocally(resume.id);
             setIsUnlocked(true);
           } else {
             setIsUnlocked(false);
@@ -127,7 +153,9 @@ export default function ResumeExportScreen() {
   }, [resume._id, resume.id]);
 
   useEffect(() => {
-    checkEntitlement();
+    // Schedule the network-backed refresh after commit so its loading state
+    // never causes a cascading render during the export screen mount.
+    void Promise.resolve().then(checkEntitlement);
   }, [checkEntitlement]);
 
   useEffect(() => {
@@ -154,6 +182,58 @@ export default function ResumeExportScreen() {
     };
   }, [resume]);
 
+  // Download & Save PDF asking for file location
+  const handleDownload = useCallback(async () => {
+    const targetId = latestResumeIdRef.current || resume._id || resume.id;
+    const isLocal = await isResumeUnlockedLocally(targetId);
+    const hasCredits = (paymentStatus?.credits || 0) > 0;
+    const isServerPaid = !!(
+      paymentStatus?.isAdmin ||
+      paymentStatus?.isFreeAdmin ||
+      paymentStatus?.isCurrentResumeUnlocked ||
+      (paymentStatus?.unlockedResumeIds || []).includes(targetId) ||
+      (resume._id && (paymentStatus?.unlockedResumeIds || []).includes(resume._id)) ||
+      (resume.id && (paymentStatus?.unlockedResumeIds || []).includes(resume.id))
+    );
+
+    if (!isUnlocked && !isServerPaid && !isLocal && !unlockedLocallyRef.current && !hasCredits) {
+      Alert.alert('Unlock Required', 'Please unlock this resume to download high-quality PDF.');
+      return;
+    }
+
+    try {
+      setActionLoading(true);
+
+      // If user has available credits, automatically consume in background so server links it
+      if (!isUnlocked && hasCredits) {
+        const consumeRes = await resumeApiService.consumeCredit(targetId);
+        if (!consumeRes.success) {
+          throw new Error(consumeRes.message || 'Your download credit could not be applied. Please try again.');
+        }
+        unlockedLocallyRef.current = true;
+        await markResumeUnlockedLocally(targetId);
+        if (resume._id) await markResumeUnlockedLocally(resume._id);
+        setIsUnlocked(true);
+        setPaymentStatus((prev) => (prev ? { ...prev, credits: Math.max(0, prev.credits - 1) } : prev));
+      }
+
+      await downloadResumePdf(resume, pdfUri || undefined);
+    } catch (e: any) {
+      console.error('Download error:', e);
+      Alert.alert('Download Error', e.message || 'Unable to download PDF on this device.');
+    } finally {
+      setActionLoading(false);
+    }
+  }, [isUnlocked, paymentStatus, pdfUri, resume]);
+
+  // Auto-download listener if triggered from successful redirect parameter
+  useEffect(() => {
+    if (autoDownload === 'true' && isUnlocked && !generating && !autoDownloadTriggeredRef.current) {
+      autoDownloadTriggeredRef.current = true;
+      handleDownload();
+    }
+  }, [autoDownload, isUnlocked, generating, handleDownload]);
+
   const handlePrint = async () => {
     const targetId = latestResumeIdRef.current || resume._id || resume.id;
     const isLocal = await isResumeUnlockedLocally(targetId);
@@ -172,39 +252,6 @@ export default function ResumeExportScreen() {
     }
   };
 
-  const handleShare = useCallback(async () => {
-    const targetId = latestResumeIdRef.current || resume._id || resume.id;
-    const isLocal = await isResumeUnlockedLocally(targetId);
-    if (!isUnlocked && !paymentStatus?.isAdmin && !isLocal && !unlockedLocallyRef.current) {
-      Alert.alert('Unlock Required', 'Please unlock this resume to download or share high-quality PDF.');
-      return;
-    }
-
-    try {
-      setActionLoading(true);
-      const targetUri = pdfUri || (await generatePdfFile(resume));
-      const isAvailable = await Sharing.isAvailableAsync();
-      if (isAvailable) {
-        await Sharing.shareAsync(targetUri, {
-          mimeType: 'application/pdf',
-          dialogTitle: 'Share your resume PDF',
-          UTI: 'com.adobe.pdf',
-        });
-      } else {
-        await printResume(resume);
-      }
-    } catch (e: any) {
-      console.error('Share error:', e);
-      try {
-        await printResume(resume);
-      } catch (fallbackErr: any) {
-        Alert.alert('Share Error', 'Unable to share PDF on this device.');
-      }
-    } finally {
-      setActionLoading(false);
-    }
-  }, [isUnlocked, paymentStatus?.isAdmin, pdfUri, resume]);
-
   const handleUnlockWithCredit = async () => {
     try {
       setIsConsumingCredit(true);
@@ -216,17 +263,8 @@ export default function ResumeExportScreen() {
         if (resume._id) await markResumeUnlockedLocally(resume._id);
         setIsUnlocked(true);
         await checkEntitlement();
-        Alert.alert(
-          'Resume Unlocked! 🎉',
-          'Your resume is permanently unlocked for unlimited downloads. Preparing PDF...',
-          [
-            {
-              text: 'Download Now',
-              onPress: () => handleShare(),
-            },
-          ]
-        );
-        handleShare();
+        // Immediately start download asking file location
+        await downloadResumePdf(resume, pdfUri || undefined);
       } else {
         Alert.alert('Unable to Unlock', res.message || 'Please purchase credits.');
       }
@@ -244,7 +282,6 @@ export default function ResumeExportScreen() {
         let razorpayPaymentId = '';
         let razorpayOrderId = orderId;
         let razorpaySignature = '';
-        let isSuccessParam = false;
 
         if (urlOrParams) {
           try {
@@ -265,10 +302,6 @@ export default function ResumeExportScreen() {
               urlObj.searchParams.get('signature') ||
               urlObj.searchParams.get('razorpaySignature') ||
               '';
-            const status = (urlObj.searchParams.get('status') || '').toLowerCase();
-            if (status === 'success' || status === 'ok' || status === 'paid') {
-              isSuccessParam = true;
-            }
           } catch (urlErr) {
             console.warn('URL parsing note:', urlErr);
           }
@@ -287,34 +320,27 @@ export default function ResumeExportScreen() {
             verified = true;
           } else {
             console.warn('verifyPayment note:', verifyRes.message);
-            verified = isSuccessParam;
           }
-        } else if (isSuccessParam) {
-          verified = true;
         }
 
         const targetId = await ensureBackendResumeId();
 
-        if (verified || isSuccessParam) {
-          // Immediately consume credit and unlock locally
-          await resumeApiService.consumeCredit(targetId).catch(() => {});
+        if (verified) {
+          // The gateway redirect is only trusted after the server verifies its
+          // signature. A failed credit operation must never unlock locally.
+          const consumeRes = await resumeApiService.consumeCredit(targetId);
+          if (!consumeRes.success) {
+            console.warn('Credit application note:', consumeRes.message);
+            return false;
+          }
           unlockedLocallyRef.current = true;
           await markResumeUnlockedLocally(targetId);
           if (resume._id) await markResumeUnlockedLocally(resume._id);
           setIsUnlocked(true);
           await checkEntitlement();
 
-          Alert.alert(
-            'Payment Successful! 🎉',
-            'Your payment was verified and this resume is permanently unlocked for unlimited downloads!',
-            [
-              {
-                text: 'Download PDF',
-                onPress: () => handleShare(),
-              },
-            ]
-          );
-          handleShare();
+          // Immediately trigger file location download
+          await downloadResumePdf(resume, pdfUri || undefined);
           return true;
         } else {
           // Verify against backend payment status
@@ -330,23 +356,16 @@ export default function ResumeExportScreen() {
 
             if (unlocked || (data.credits || 0) > 0) {
               if (!unlocked) {
-                await resumeApiService.consumeCredit(targetId).catch(() => {});
+                const consumeRes = await resumeApiService.consumeCredit(targetId);
+                if (!consumeRes.success) return false;
               }
               unlockedLocallyRef.current = true;
               await markResumeUnlockedLocally(targetId);
               if (resume._id) await markResumeUnlockedLocally(resume._id);
               setIsUnlocked(true);
-              Alert.alert(
-                'Payment Verified! 🎉',
-                'Your resume is permanently unlocked for download.',
-                [
-                  {
-                    text: 'Download PDF',
-                    onPress: () => handleShare(),
-                  },
-                ]
-              );
-              handleShare();
+
+              // Immediately trigger file location download
+              await downloadResumePdf(resume, pdfUri || undefined);
               return true;
             }
           }
@@ -356,35 +375,22 @@ export default function ResumeExportScreen() {
       }
       return false;
     },
-    [checkEntitlement, ensureBackendResumeId, handleShare, resume._id]
+    [checkEntitlement, ensureBackendResumeId, pdfUri, resume]
   );
-
-  // Deep Link Listener for external auth/payment return schemes
-  useEffect(() => {
-    const handleUrlEvent = async (event: { url: string }) => {
-      if (event.url && event.url.includes('payment-success')) {
-        await processPaymentSuccess('', event.url);
-      }
-    };
-
-    const sub = LinkingExpo.addEventListener('url', handleUrlEvent);
-    LinkingExpo.getInitialURL().then((initUrl) => {
-      if (initUrl && initUrl.includes('payment-success')) {
-        processPaymentSuccess('', initUrl);
-      }
-    });
-
-    return () => {
-      sub.remove();
-    };
-  }, [processPaymentSuccess]);
 
   // Production-grade resilient polling when browser is closed or dismissed
   const pollPaymentVerification = async (targetId: string): Promise<boolean> => {
-    // 4 check intervals: 400ms, 1400ms, 2600ms, 4000ms
-    const intervals = [400, 1400, 2600, 4000];
-    for (const delay of intervals) {
-      await new Promise((r) => setTimeout(r, delay));
+    setIsVerifyingPayment(true);
+    setVerificationStatus('polling');
+    setVerificationMessage('Confirming payment with bank & gateway...');
+
+    // 12 attempts every 2000ms = 24 seconds total timeout
+    const maxAttempts = 12;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (attempt > 1) {
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      setVerificationMessage(`Confirming payment with bank & gateway (${attempt}/${maxAttempts})...`);
       try {
         const statusRes = await resumeApiService.getPaymentStatus(targetId);
         const statusData = statusRes.data || (statusRes as any);
@@ -402,16 +408,14 @@ export default function ResumeExportScreen() {
             await markResumeUnlockedLocally(targetId);
             if (resume._id) await markResumeUnlockedLocally(resume._id);
             setIsUnlocked(true);
-            Alert.alert(
-              'Payment Verified! 🎉',
-              'Your resume is permanently unlocked. Preparing your PDF download...',
-              [{ text: 'Download PDF', onPress: () => handleShare() }]
-            );
-            handleShare();
+            setIsVerifyingPayment(false);
+            // Auto download asking for file location
+            await downloadResumePdf(resume, pdfUri || undefined);
             return true;
           }
 
           if ((statusData.credits || 0) > 0) {
+            setVerificationMessage('Applying purchase credits to unlock resume...');
             const consumeRes = await resumeApiService.consumeCredit(targetId);
             if (consumeRes.success) {
               unlockedLocallyRef.current = true;
@@ -419,20 +423,23 @@ export default function ResumeExportScreen() {
               if (resume._id) await markResumeUnlockedLocally(resume._id);
               setIsUnlocked(true);
               await checkEntitlement();
-              Alert.alert(
-                'Payment Verified! 🎉',
-                'Your credit was applied and this resume is permanently unlocked!',
-                [{ text: 'Download PDF', onPress: () => handleShare() }]
-              );
-              handleShare();
+              setIsVerifyingPayment(false);
+              // Auto download asking for file location
+              await downloadResumePdf(resume, pdfUri || undefined);
               return true;
             }
           }
         }
       } catch (pollErr) {
-        console.warn('Polling check error:', pollErr);
+        console.warn('Polling check note:', pollErr);
       }
     }
+
+    // If polling reaches end without confirmation, keep modal open with manual retry option
+    setVerificationStatus('pending');
+    setVerificationMessage(
+      'Payment verification is taking a moment to reflect from the bank webhook.'
+    );
     return false;
   };
 
@@ -444,7 +451,7 @@ export default function ResumeExportScreen() {
         'Please sign in to securely attach your resume download credits to your PrintPix account.',
         [
           { text: 'Cancel', style: 'cancel' },
-          { text: 'Sign In', onPress: () => router.push('/login' as any) },
+          { text: 'Sign In', onPress: redirectToLogin },
         ]
       );
       return;
@@ -454,10 +461,10 @@ export default function ResumeExportScreen() {
       setIsPurchasing(true);
 
       // Save resume on backend in advance and fetch user details concurrently
-      const [targetId, user, orderRes] = await Promise.all([
-        ensureBackendResumeId(),
+      const targetId = await ensureBackendResumeId();
+      const [user, orderRes] = await Promise.all([
         authService.getUser(),
-        resumeApiService.createPaymentOrder(packId),
+        resumeApiService.createPaymentOrder(packId, targetId),
       ]);
 
       const rawOrder = (orderRes.data || orderRes) as any;
@@ -488,7 +495,7 @@ export default function ResumeExportScreen() {
             'Your session has expired. Please sign in again to complete your purchase.',
             [
               { text: 'Cancel', style: 'cancel' },
-              { text: 'Sign In', onPress: () => router.push('/login' as any) },
+              { text: 'Sign In', onPress: redirectToLogin },
             ]
           );
           return;
@@ -497,7 +504,9 @@ export default function ResumeExportScreen() {
       }
 
       // Generate dynamic deep link return URL using Expo Linking
-      const returnUrl = LinkingExpo.createURL('payment-success');
+      const returnUrl = LinkingExpo.createURL('payment-success', {
+        queryParams: { resumeId: targetId },
+      });
 
       // Launch Razorpay Secure In-App Browser Checkout with complete redirect callback parameters
       const checkoutUrl = `${buildApiUrl('/api/resumes/payment/checkout-page')}?orderId=${encodeURIComponent(
@@ -515,7 +524,9 @@ export default function ResumeExportScreen() {
       const result = await WebBrowser.openAuthSessionAsync(checkoutUrl, returnUrl);
 
       if (result.type === 'success' && result.url) {
-        await processPaymentSuccess(orderId, result.url);
+        // Expo Router owns the payment-success deep link. Do not verify and
+        // consume here as well: duplicate handlers race for the same credit.
+        return;
       } else {
         // User closed or dismissed the browser. Run resilient verification loop
         await pollPaymentVerification(targetId);
@@ -548,54 +559,43 @@ export default function ResumeExportScreen() {
         setPaymentStatus(statusData);
 
         const isServerUnlocked =
+          statusData.isPaid ||
+          statusData.hasPaid ||
+          statusData.isUnlocked ||
           statusData.isFreeAdmin ||
           statusData.isAdmin ||
           statusData.isCurrentResumeUnlocked ||
+          (statusData.credits || 0) > 0 ||
           (statusData.unlockedResumeIds || []).includes(targetId) ||
-          (resume._id && (statusData.unlockedResumeIds || []).includes(resume._id));
+          (resume._id && (statusData.unlockedResumeIds || []).includes(resume._id)) ||
+          (resume.id && (statusData.unlockedResumeIds || []).includes(resume.id));
 
         if (isServerUnlocked || isLocal) {
+          if ((statusData.credits || 0) > 0 && !statusData.isCurrentResumeUnlocked) {
+            const consumeRes = await resumeApiService.consumeCredit(targetId);
+            if (!consumeRes.success) {
+              throw new Error(consumeRes.message || 'Your download credit could not be applied.');
+            }
+          }
           unlockedLocallyRef.current = true;
           await markResumeUnlockedLocally(targetId);
           if (resume._id) await markResumeUnlockedLocally(resume._id);
+          if (resume.id) await markResumeUnlockedLocally(resume.id);
           setIsUnlocked(true);
-          Alert.alert(
-            'Payment Verified! 🎉',
-            'Your resume is unlocked for unlimited downloads. Preparing PDF...',
-            [{ text: 'Download PDF', onPress: () => handleShare() }]
-          );
-          handleShare();
+          setIsVerifyingPayment(false);
+          // Directly ask for file location to save the resume
+          await downloadResumePdf(resume, pdfUri || undefined);
           return;
-        }
-
-        if ((statusData.credits || 0) > 0) {
-          const consumeRes = await resumeApiService.consumeCredit(targetId);
-          if (consumeRes.success) {
-            unlockedLocallyRef.current = true;
-            await markResumeUnlockedLocally(targetId);
-            if (resume._id) await markResumeUnlockedLocally(resume._id);
-            setIsUnlocked(true);
-            await checkEntitlement();
-            Alert.alert(
-              'Resume Unlocked! 🎉',
-              'Your credit was applied and this resume is permanently unlocked!',
-              [{ text: 'Download PDF', onPress: () => handleShare() }]
-            );
-            handleShare();
-            return;
-          }
         }
       }
 
       if (isLocal) {
         unlockedLocallyRef.current = true;
+        await markResumeUnlockedLocally(targetId);
+        if (resume._id) await markResumeUnlockedLocally(resume._id);
         setIsUnlocked(true);
-        Alert.alert(
-          'Resume Unlocked! 🎉',
-          'Unlocked from local storage. Preparing PDF...',
-          [{ text: 'Download PDF', onPress: () => handleShare() }]
-        );
-        handleShare();
+        setIsVerifyingPayment(false);
+        await downloadResumePdf(resume, pdfUri || undefined);
         return;
       }
 
@@ -615,6 +615,16 @@ export default function ResumeExportScreen() {
   };
 
   const credits = paymentStatus?.credits || 0;
+  // Credits are spendable entitlements; a generic account-level `isPaid` flag
+  // is not enough to expose a document without consuming a credit.
+  const isServerUnlocked = !!(
+    paymentStatus?.isAdmin ||
+    paymentStatus?.isFreeAdmin ||
+    paymentStatus?.isCurrentResumeUnlocked ||
+    (resume._id && (paymentStatus?.unlockedResumeIds || []).includes(resume._id)) ||
+    (resume.id && (paymentStatus?.unlockedResumeIds || []).includes(resume.id))
+  );
+  const isUnlockedOrPaid = isUnlocked || isServerUnlocked || credits > 0;
   // Use real dynamic plans from backend API — zero hardcoded fallback values
   const plans = paymentStatus?.plans || [];
 
@@ -656,13 +666,19 @@ export default function ResumeExportScreen() {
         ) : (
           <View style={styles.mainBox}>
             {/* Status Banner */}
-            {isUnlocked ? (
+            {isUnlockedOrPaid ? (
               <View style={styles.unlockedBanner}>
                 <Ionicons name="checkmark-circle" size={22} color={Colors.success} />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.unlockedTitle}>Unlocked Document</Text>
+                  <Text style={styles.unlockedTitle}>
+                    {credits > 0 && !isUnlocked
+                      ? `${credits} Download Credit${credits > 1 ? 's' : ''} Available`
+                      : 'Unlocked Document'}
+                  </Text>
                   <Text style={styles.unlockedSub}>
-                    Unlimited repeat downloads and edits included with your purchase.
+                    {credits > 0 && !isUnlocked
+                      ? 'Download ready! Tap below to save your resume PDF to your device.'
+                      : 'Unlimited repeat downloads and edits included with your purchase.'}
                   </Text>
                 </View>
               </View>
@@ -689,14 +705,14 @@ export default function ResumeExportScreen() {
               <Text style={styles.docInfo}>A4 PDF Document • {(resume.templateId || 'classic_ats').replace('_', ' ').toUpperCase()}</Text>
             </View>
 
-            {/* If Unlocked: Direct Download & Print Actions */}
-            {isUnlocked ? (
+            {/* If Unlocked or Paid: Direct Download & Print Actions — HIDE PAYMENT! */}
+            {isUnlockedOrPaid ? (
               <View style={styles.actionsContainer}>
                 <Button
-                  title={actionLoading ? 'Exporting...' : 'Download & Share PDF'}
-                  onPress={handleShare}
+                  title={actionLoading ? 'Saving...' : 'Download & Save PDF'}
+                  onPress={handleDownload}
                   loading={actionLoading}
-                  icon={<Ionicons name="share-social-outline" size={20} color="#ffffff" />}
+                  icon={<Ionicons name="download-outline" size={20} color="#ffffff" />}
                   style={styles.primaryActionBtn}
                 />
                 <Button
@@ -719,7 +735,7 @@ export default function ResumeExportScreen() {
                 </Text>
                 <Button
                   title="Sign In / Register"
-                  onPress={() => router.push('/login' as any)}
+                  onPress={redirectToLogin}
                   style={{ width: '100%', marginTop: Spacing.md }}
                 />
                 <Button
@@ -730,32 +746,9 @@ export default function ResumeExportScreen() {
                 />
               </View>
             ) : (
-              /* If Locked: Unlock with Credits or Purchase Pack */
+              /* ONLY SHOW PAYMENT PACKS IF USER HAS 0 CREDITS AND IS NOT PAID */
               <View style={styles.paywallContainer}>
-                {credits > 0 ? (
-                  <View style={styles.creditBox}>
-                    <View style={styles.creditHeaderRow}>
-                      <Ionicons name="wallet-outline" size={20} color={Colors.primary} />
-                      <Text style={styles.creditHeaderText}>
-                        Available Balance: <Text style={{ fontWeight: 'bold' }}>{credits} {credits === 1 ? 'Credit' : 'Credits'}</Text>
-                      </Text>
-                    </View>
-                    <Text style={styles.creditSubText}>
-                      Use 1 credit to permanently unlock this resume for unlimited downloads and future edits.
-                    </Text>
-                    <Button
-                      title={isConsumingCredit ? 'Unlocking...' : 'Unlock with 1 Credit'}
-                      onPress={handleUnlockWithCredit}
-                      loading={isConsumingCredit}
-                      style={{ marginTop: 10 }}
-                    />
-                  </View>
-                ) : null}
-
-                {/* Pricing Tiers — Real Dynamic Data */}
-                <Text style={styles.pricingTitle}>
-                  {credits > 0 ? 'Or purchase more credits:' : 'Choose a download pack:'}
-                </Text>
+                <Text style={styles.pricingTitle}>Choose a download pack:</Text>
                 <View style={styles.plansList}>
                   {statusLoading ? (
                     <View style={styles.plansLoadingBox}>
@@ -802,10 +795,10 @@ export default function ResumeExportScreen() {
                 <View style={styles.recoveryCard}>
                   <View style={styles.recoveryHeaderRow}>
                     <Ionicons name="help-buoy-outline" size={18} color="#4f46e5" />
-                    <Text style={styles.recoveryTitle}>Already paid but not redirected?</Text>
+                    <Text style={styles.recoveryTitle}>Already paid but not showing?</Text>
                   </View>
                   <Text style={styles.recoverySub}>
-                    If you paid via UPI/Card in your browser, tap below to verify your payment status and download your PDF immediately.
+                    If you already paid, tap below to verify your server status and unlock your download immediately.
                   </Text>
                   <TouchableOpacity
                     style={styles.verifyNowBtn}
@@ -827,6 +820,45 @@ export default function ResumeExportScreen() {
           </View>
         )}
       </ScrollView>
+
+      {/* Active Verification Feedback Modal */}
+      <Modal visible={isVerifyingPayment} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.verifyingCard}>
+            <View style={styles.verifyingIconCircle}>
+              {verificationStatus === 'polling' ? (
+                <ActivityIndicator size="large" color={Colors.primary} />
+              ) : (
+                <Ionicons name="time-outline" size={44} color="#f59e0b" />
+              )}
+            </View>
+            <Text style={styles.verifyingTitle}>
+              {verificationStatus === 'polling' ? 'Verifying Payment' : 'Payment Processing'}
+            </Text>
+            <Text style={styles.verifyingMessage}>{verificationMessage}</Text>
+            {verificationStatus === 'polling' ? (
+              <Text style={styles.verifyingHint}>
+                Your PDF download will start automatically once confirmed...
+              </Text>
+            ) : (
+              <View style={styles.modalBtnRow}>
+                <TouchableOpacity
+                  style={styles.modalRetryBtn}
+                  onPress={handleManualVerifyAndUnlock}
+                >
+                  <Text style={styles.modalRetryBtnText}>Check Status Again</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.modalCloseBtn}
+                  onPress={() => setIsVerifyingPayment(false)}
+                >
+                  <Text style={styles.modalCloseBtnText}>Close</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1172,6 +1204,84 @@ const styles = StyleSheet.create({
   retryBtnText: {
     fontSize: 13,
     color: Colors.primary,
+    fontWeight: '700',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  verifyingCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    ...Shadows.md,
+  },
+  verifyingIconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#eff6ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  verifyingTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  verifyingMessage: {
+    fontSize: 13.5,
+    color: '#475569',
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 10,
+  },
+  verifyingHint: {
+    fontSize: 12,
+    color: Colors.primary,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginTop: 6,
+  },
+  modalBtnRow: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+    marginTop: 16,
+  },
+  modalRetryBtn: {
+    flex: 1,
+    backgroundColor: Colors.primary,
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  modalRetryBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  modalCloseBtn: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  modalCloseBtnText: {
+    color: '#64748b',
+    fontSize: 13,
     fontWeight: '700',
   },
 });

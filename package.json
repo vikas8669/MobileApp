@@ -27,6 +27,7 @@
     "expo-font": "58.0.0-canary-20260909-ea7a89a",
     "expo-haptics": "58.0.0-canary-20260909-ea7a89a",
     "expo-image": "58.0.0-canary-20260909-ea7a89a",
+    "expo-image-manipulator": "58.0.0-canary-20260909-ea7a89a",
     "expo-image-picker": "58.0.0-canary-20260909-ea7a89a",
     "expo-linking": "58.0.0-canary-20260909-ea7a89a",
     "expo-print": "58.0.0-canary-20260909-ea7a89a",

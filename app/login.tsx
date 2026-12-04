@@ -15,7 +15,7 @@ import {
   Keyboard,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, Stack } from 'expo-router';
+import { useRouter, Stack, useLocalSearchParams } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { GoogleIcon } from '@/components/common/GoogleIcon';
 import { authService } from '@/services/auth.service';
@@ -23,6 +23,16 @@ import { googleAuthService } from '@/services/googleAuth.service';
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { redirectTo } = useLocalSearchParams<{ redirectTo?: string }>();
+
+  const finishAuthentication = () => {
+    if (redirectTo && redirectTo.startsWith('/')) {
+      router.replace(redirectTo as any);
+      return;
+    }
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tap)');
+  };
 
   // Form State
   const [email, setEmail] = useState('');
@@ -90,11 +100,7 @@ export default function LoginScreen() {
         await SecureStore.setItemAsync('login_type', 'manual');
         setIsLoading(false);
         Alert.alert('Welcome Back!', 'Logged in successfully!');
-        if (router.canGoBack()) {
-          router.back();
-        } else {
-          router.replace('/(tap)');
-        }
+        finishAuthentication();
       } else {
         if (retryCount < 1) {
           setTimeout(() => {
@@ -120,11 +126,7 @@ export default function LoginScreen() {
       if (res.success && res.user) {
         setIsLoading(false);
         Alert.alert('Google Sign-In Success', `Logged in as ${res.user.name} (${res.user.email})!`);
-        if (router.canGoBack()) {
-          router.back();
-        } else {
-          router.replace('/(tap)');
-        }
+        finishAuthentication();
         return;
       }
 
@@ -160,7 +162,7 @@ export default function LoginScreen() {
       });
       setIsLoading(false);
       Alert.alert('Welcome Back!', `Signed in as ${user.name} (${user.email})!`);
-      router.replace('/(tap)');
+      finishAuthentication();
     } catch (e: any) {
       setIsLoading(false);
       Alert.alert('Sign-In Error', e.message || 'Failed to sign in with Google account.');
@@ -383,7 +385,9 @@ export default function LoginScreen() {
                 <Text className="text-xs text-slate-500 font-semibold">
                   Don&apos;t have an account?
                 </Text>
-                <TouchableOpacity onPress={() => router.push('/signup')}>
+                <TouchableOpacity
+                  onPress={() => router.push({ pathname: '/signup', params: redirectTo ? { redirectTo } : {} })}
+                >
                   <Text className="text-xs font-black text-blue-600">Create Account</Text>
                 </TouchableOpacity>
               </View>

@@ -15,7 +15,7 @@ import { useResume } from '@/hooks/useResume';
 import { RESUME_TEMPLATES, getTemplateMeta } from '@/constants/templates';
 import { ResumeTemplateId } from '@/types/resume';
 import { Colors } from '@/constants/theme';
-import { shareResumePdf } from '@/utils/resumePdf';
+import { shareResumePdf, downloadResumePdf } from '@/utils/resumePdf';
 import { authService } from '@/services/auth.service';
 import { resumeApiService, ResumePaymentStatus } from '@/services/resume.service';
 import { markResumeUnlockedLocally, isResumeUnlockedLocally } from '@/utils/resumeStorage';
@@ -52,9 +52,13 @@ export default function ResumePreviewScreen() {
       if (res.success && statusData) {
         setPaymentStatus(statusData);
         const unlocked =
+          statusData.isPaid ||
+          statusData.hasPaid ||
+          statusData.isUnlocked ||
           statusData.isFreeAdmin ||
           statusData.isAdmin ||
           statusData.isCurrentResumeUnlocked ||
+          (statusData.credits || 0) > 0 ||
           (statusData.unlockedResumeIds || []).includes(targetId) ||
           (resume._id && (statusData.unlockedResumeIds || []).includes(resume._id)) ||
           isLocal;
@@ -89,20 +93,16 @@ export default function ResumePreviewScreen() {
   const currentTemplate = getTemplateMeta(resume.templateId);
 
   const handleDownload = async () => {
-    // 1. Strictly check if user is logged in
+    // 1. Check if user is logged in
     const isAuth = await authService.isAuthenticated();
+    const currentId = resume._id || resume.id;
+
     if (!isAuth) {
-      Alert.alert(
-        'Sign In Required',
-        'Please sign in or create an account to securely save and download your resume.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Sign In',
-            onPress: () => router.push('/login' as any),
-          },
-        ]
-      );
+      // If not logged in, redirect user directly to download page where sign in and download options are presented
+      router.push({
+        pathname: '/resume/export' as any,
+        params: { id: currentId },
+      });
       return;
     }
 
@@ -132,7 +132,8 @@ export default function ResumePreviewScreen() {
 
       if (isLocal) {
         setIsUnlocked(true);
-        await shareResumePdf(resume);
+        // Automatically ask file location to save the resume
+        await downloadResumePdf(resume);
         return;
       }
 
@@ -164,53 +165,28 @@ export default function ResumePreviewScreen() {
       }
 
       const isUnlockedFinal =
+        statusData?.isPaid ||
+        statusData?.hasPaid ||
+        statusData?.isUnlocked ||
         statusData?.isFreeAdmin ||
         statusData?.isAdmin ||
         statusData?.isCurrentResumeUnlocked ||
+        (statusData?.credits || 0) > 0 ||
         (statusData?.unlockedResumeIds || []).includes(targetId) ||
         (resume._id && (statusData?.unlockedResumeIds || []).includes(resume._id));
 
-      const userCredits = statusData?.credits || 0;
-
       if (isUnlockedFinal) {
+        if ((statusData?.credits || 0) > 0 && !statusData?.isCurrentResumeUnlocked) {
+          await resumeApiService.consumeCredit(targetId).catch(() => {});
+        }
         setIsUnlocked(true);
         await markResumeUnlockedLocally(targetId);
         if (resume._id) await markResumeUnlockedLocally(resume._id);
-        // Direct PDF export and share
-        await shareResumePdf(resume);
-      } else if (userCredits > 0) {
-        // Consume 1 credit directly
-        Alert.alert(
-          'Unlock Resume',
-          `You have ${userCredits} download credit${userCredits === 1 ? '' : 's'} available. Use 1 credit to permanently unlock this resume?`,
-          [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Unlock & Download',
-              onPress: async () => {
-                try {
-                  setDownloading(true);
-                  const consumeRes = await resumeApiService.consumeCredit(targetId);
-                  if (consumeRes.success) {
-                    setIsUnlocked(true);
-                    await markResumeUnlockedLocally(targetId);
-                    if (resume._id) await markResumeUnlockedLocally(resume._id);
-                    setCredits((prev) => Math.max(0, prev - 1));
-                    await shareResumePdf(resume);
-                  } else {
-                    Alert.alert('Unable to Unlock', consumeRes.message || 'Please purchase credits.');
-                  }
-                } catch (err: any) {
-                  Alert.alert('Unlock Error', err.message || 'Failed to consume credit.');
-                } finally {
-                  setDownloading(false);
-                }
-              },
-            },
-          ]
-        );
+        // Direct PDF export asking file location
+        await downloadResumePdf(resume);
+        return;
       } else {
-        // Move to checkout / payment screen (User is verified and logged in)
+        // Move to download / payment screen
         router.push({
           pathname: '/resume/export' as any,
           params: { id: targetId },

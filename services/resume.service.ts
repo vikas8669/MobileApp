@@ -7,6 +7,10 @@ export interface ResumePaymentStatus {
   credits: number;
   isAdmin?: boolean;
   isFreeAdmin?: boolean;
+  isPaid?: boolean;
+  hasPaid?: boolean;
+  isUnlocked?: boolean;
+  paymentStatus?: string;
   unlockedResumeIds: string[];
   isCurrentResumeUnlocked?: boolean;
   plans: Array<{
@@ -21,6 +25,7 @@ export interface ResumePaymentStatus {
     description: string;
   }>;
   keyId?: string;
+  user?: any;
 }
 
 export function convertMobileToBackend(resume: ResumeData): any {
@@ -207,8 +212,8 @@ export const resumeApiService = {
     return apiClient.delete(API_ENDPOINTS.RESUMES.BY_ID(id));
   },
 
-  async getPaymentStatus(resumeId?: string): Promise<ApiResponse<ResumePaymentStatus>> {
-    const res = await apiClient.get<any>(API_ENDPOINTS.RESUMES.PAYMENT_STATUS(resumeId));
+  async getPaymentStatus(resumeId?: string, timeoutMs?: number): Promise<ApiResponse<ResumePaymentStatus>> {
+    const res = await apiClient.get<any>(API_ENDPOINTS.RESUMES.PAYMENT_STATUS(resumeId), { timeoutMs });
     if (res.success) {
       const raw = (res.data || res) as any;
       const rawPlans = Array.isArray(raw.plans)
@@ -255,24 +260,87 @@ export const resumeApiService = {
         };
       });
 
+      // Robust extraction of credits across any backend structure
+      const credits =
+        typeof raw.credits === 'number'
+          ? raw.credits
+          : typeof raw.data?.credits === 'number'
+          ? raw.data.credits
+          : typeof raw.user?.credits === 'number'
+          ? raw.user.credits
+          : typeof raw.data?.user?.credits === 'number'
+          ? raw.data.user.credits
+          : typeof raw.downloadCredits === 'number'
+          ? raw.downloadCredits
+          : typeof raw.data?.downloadCredits === 'number'
+          ? raw.data.downloadCredits
+          : typeof raw.resumeCredits === 'number'
+          ? raw.resumeCredits
+          : 0;
+
+      // Robust extraction of isPaid flag across any backend structure
+      const isPaid = !!(
+        raw.isPaid ||
+        raw.data?.isPaid ||
+        raw.hasPaid ||
+        raw.data?.hasPaid ||
+        raw.paid ||
+        raw.data?.paid ||
+        raw.user?.isPaid ||
+        raw.data?.user?.isPaid ||
+        raw.user?.hasPaid ||
+        raw.data?.user?.hasPaid ||
+        raw.paymentStatus === 'paid' ||
+        raw.data?.paymentStatus === 'paid' ||
+        raw.status === 'paid' ||
+        raw.data?.status === 'paid' ||
+        raw.isUnlocked ||
+        raw.data?.isUnlocked ||
+        raw.unlocked ||
+        raw.data?.unlocked
+      );
+
+      const rawUnlockedList = Array.isArray(raw.unlockedResumeIds)
+        ? raw.unlockedResumeIds
+        : Array.isArray(raw.data?.unlockedResumeIds)
+        ? raw.data.unlockedResumeIds
+        : Array.isArray(raw.unlockedResumes)
+        ? raw.unlockedResumes
+        : Array.isArray(raw.data?.unlockedResumes)
+        ? raw.data.unlockedResumes
+        : [];
+
+      const normalizedUnlockedIds = rawUnlockedList
+        .map((item: any) => {
+          if (typeof item === 'string') return item;
+          if (item && typeof item === 'object') {
+            return String(item._id || item.id || item.resumeId || item.resume || '');
+          }
+          return '';
+        })
+        .filter(Boolean);
+
+      const isCurrentUnlocked = !!(
+        raw.isCurrentResumeUnlocked ||
+        raw.data?.isCurrentResumeUnlocked ||
+        raw.isUnlocked ||
+        raw.data?.isUnlocked ||
+        isPaid
+      );
+
       const normalizedData: ResumePaymentStatus = {
         success: true,
-        credits:
-          typeof raw.credits === 'number'
-            ? raw.credits
-            : typeof raw.data?.credits === 'number'
-            ? raw.data.credits
-            : 0,
-        isAdmin: !!(raw.isAdmin ?? raw.data?.isAdmin ?? false),
-        isFreeAdmin: !!(raw.isFreeAdmin ?? raw.data?.isFreeAdmin ?? false),
-        unlockedResumeIds: Array.isArray(raw.unlockedResumeIds)
-          ? raw.unlockedResumeIds
-          : Array.isArray(raw.data?.unlockedResumeIds)
-          ? raw.data.unlockedResumeIds
-          : [],
-        isCurrentResumeUnlocked: !!(raw.isCurrentResumeUnlocked ?? raw.data?.isCurrentResumeUnlocked ?? false),
+        credits,
+        isPaid,
+        hasPaid: isPaid,
+        isUnlocked: isCurrentUnlocked,
+        isAdmin: Boolean(raw.isAdmin || raw.data?.isAdmin || raw.user?.role === 'admin'),
+        isFreeAdmin: Boolean(raw.isFreeAdmin || raw.data?.isFreeAdmin),
+        unlockedResumeIds: normalizedUnlockedIds,
+        isCurrentResumeUnlocked: isCurrentUnlocked,
         plans: normalizedPlans,
         keyId: raw.keyId || raw.data?.keyId || raw.razorpayKeyId || raw.data?.razorpayKeyId,
+        user: raw.user || raw.data?.user,
       };
 
       return {

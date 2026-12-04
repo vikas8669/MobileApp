@@ -15,7 +15,7 @@ import {
   Keyboard,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, Stack } from 'expo-router';
+import { useRouter, Stack, useLocalSearchParams } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { GoogleIcon } from '@/components/common/GoogleIcon';
 import { authService } from '@/services/auth.service';
@@ -23,6 +23,15 @@ import { googleAuthService } from '@/services/googleAuth.service';
 
 export default function SignupScreen() {
   const router = useRouter();
+  const { redirectTo } = useLocalSearchParams<{ redirectTo?: string }>();
+
+  const finishAuthentication = () => {
+    if (redirectTo && redirectTo.startsWith('/')) {
+      router.replace(redirectTo as any);
+      return;
+    }
+    router.replace('/(tap)');
+  };
 
   // Multi-step state (Step 1: Account Info, Step 2: Preferred Specs, Step 3: Studio Settings)
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -140,7 +149,7 @@ export default function SignupScreen() {
 
         setIsLoading(false);
         Alert.alert('Account Created!', 'Welcome to PrintPix Studio.');
-        router.replace('/(tap)');
+        finishAuthentication();
       } else {
         if (retryCount < 1) {
           setTimeout(() => {
@@ -166,7 +175,7 @@ export default function SignupScreen() {
       if (res.success && res.user) {
         setIsLoading(false);
         Alert.alert('Google Account Linked', `Account linked as ${res.user.name} (${res.user.email}).`);
-        router.replace('/(tap)');
+        finishAuthentication();
         return;
       }
 
@@ -202,7 +211,7 @@ export default function SignupScreen() {
       });
       setIsLoading(false);
       Alert.alert('Account Created!', `Welcome to PrintPix Studio, ${user.name}!`);
-      router.replace('/(tap)');
+      finishAuthentication();
     } catch (e: any) {
       setIsLoading(false);
       Alert.alert('Sign-Up Error', e.message || 'Failed to sign up with Google account.');
@@ -663,7 +672,9 @@ export default function SignupScreen() {
             <Text className="text-xs text-slate-500 font-semibold">
               Already have an account?
             </Text>
-            <TouchableOpacity onPress={() => router.push('/login')}>
+            <TouchableOpacity
+              onPress={() => router.push({ pathname: '/login', params: redirectTo ? { redirectTo } : {} })}
+            >
               <Text className="text-xs font-black text-blue-600">Sign In</Text>
             </TouchableOpacity>
           </View>
