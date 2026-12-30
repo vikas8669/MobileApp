@@ -19,6 +19,13 @@ export interface PhotoTransform {
   rotate: number;
 }
 
+export interface PassportPlacement {
+  leftPct: number;
+  topPct: number;
+  widthPct: number;
+  heightPct: number;
+}
+
 export type PaperSize = "A4" | "4x6";
 
 export interface PhotoSettings {

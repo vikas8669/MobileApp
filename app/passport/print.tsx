@@ -1,72 +1,77 @@
-import React, { useState } from "react";
-import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import React, { useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  ScrollView,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { useLocalSearchParams, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import * as Print from "expo-print";
 import { uploadImageToBackend } from "@/utils/api";
 import CopiesSelector from "@/components/passport/CopiesSelector";
 import PreviewSheet from "@/components/passport/PreviewSheet";
+import RangeSlider from "@/components/passport/RangeSlider";
 import ActionButton from "@/components/passport/ActionButton";
 
 import { passportSizes } from "@/utils/passportSizes";
 import { PaperSize } from "@/utils/types";
+import { getPassportSizeMm, parsePlacementParam } from "@/utils/passportLayout";
 import { generatePdf } from "@/utils/generatePdf";
 import { downloadPdf } from "@/utils/pdfDownload";
 import { useGeneratePrintPdf } from "@/hooks/usePrint";
-
 import {
-  Modal,
-  ActivityIndicator,
-} from "react-native";
+  getPassportSessionImage,
+  getPassportSessionPlacement,
+  isPngImageUri,
+  normalizeLocalImageUri,
+} from "@/utils/passportSession";
 
 export default function PrintScreen() {
-  const { image, sizeId, copies: initialCopies } = useLocalSearchParams<{
+  const {
+    image,
+    sizeId,
+    copies: initialCopies,
+    bgColor,
+    placement: placementParam,
+  } = useLocalSearchParams<{
     image: string;
     sizeId?: string;
     copies?: string;
+    bgColor?: string;
+    placement?: string;
   }>();
+
+  const resolvedImageUri = useMemo(
+    () => normalizeLocalImageUri(image || getPassportSessionImage()),
+    [image]
+  );
+
+  const resolvedPlacement = useMemo(() => {
+    if (placementParam) return parsePlacementParam(placementParam);
+    if (!image) return getPassportSessionPlacement();
+    return parsePlacementParam();
+  }, [placementParam, image]);
 
   const [copies, setCopies] = useState<number>(
     initialCopies ? parseInt(initialCopies, 10) || 16 : 16
   );
   const [paperSize, setPaperSize] = useState<PaperSize>("A4");
   const [showCutLines, setShowCutLines] = useState<boolean>(true);
+  const [photoGapMm, setPhotoGapMm] = useState<number>(2);
+  const [imageBorder, setImageBorder] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(false);
 
   const selectedSize =
     passportSizes.find((s) => s.id === sizeId) || passportSizes[0];
 
-    console.log("Image URI:", image);
-
-  // const handleGeneratePdf = async () => {
-  //   console.log("1Print button clicked");
-  //   if (!image) {
-  //     Alert.alert("Missing Image", "Please select a photo first.");
-  //     return;
-  //   }
-
-  //   try {
-  //     setLoading(true);
-  //     await generatePdf({
-  //       imageUri: image,
-  //       copies,
-  //       passportSize: selectedSize,
-  //       paperSize,
-  //       showCutLines,
-  //     });
-  //   } catch (error: any) {
-  //     console.error("PDF generation failed:", error);
-  //     Alert.alert("Error", "Could not generate PDF sheet.");
-  //   } finally {
-  //     setLoading(false);
-  //   }
-  // };
-
-
-const printPdfMutation = useGeneratePrintPdf();
+  const printPdfMutation = useGeneratePrintPdf();
 
   const handleGeneratePdf = async () => {
-    if (!image) {
+    if (!resolvedImageUri) {
       Alert.alert("Missing Image", "Please select a photo first.");
       return;
     }
@@ -74,166 +79,192 @@ const printPdfMutation = useGeneratePrintPdf();
     try {
       setLoading(true);
 
-      // 1. Instant on-device local high-resolution PDF generation via expo-print & expo-sharing
-      try {
-        await generatePdf({
-          imageUri: image,
-          copies,
-          passportSize: selectedSize,
-          paperSize,
-          showCutLines,
-        });
-        return;
-      } catch (localError) {
-        console.warn("Local PDF generation fallback to backend:", localError);
-      }
+      const { photoWidthMm, photoHeightMm } = getPassportSizeMm(selectedSize);
+      const isStandardA4Sheet =
+        paperSize === "A4" &&
+        Math.abs(photoWidthMm - 35) < 0.1 &&
+        Math.abs(photoHeightMm - 45) < 0.1 &&
+        resolvedPlacement.widthPct === 100 &&
+        resolvedPlacement.heightPct === 100 &&
+        (!isPngImageUri(resolvedImageUri) ||
+          (bgColor || "#FFFFFF").toUpperCase() === "#FFFFFF");
 
-      // 2. Fallback to backend PDF generation if local spooler fails
-      const uploadResponse = await uploadImageToBackend(image);
-      if (uploadResponse.success && uploadResponse.data?.originalPath) {
-        const response = await printPdfMutation.mutateAsync({
-          images: [uploadResponse.data.originalPath],
-          copies,
-          gapMm: 2,
-        });
+      if (isStandardA4Sheet) {
+        try {
+          const uploadResponse = await uploadImageToBackend(resolvedImageUri);
+          if (!uploadResponse.success || !uploadResponse.data?.originalPath) {
+            console.warn("Backend image upload notice:", uploadResponse.message);
+          } else {
+            const response = await printPdfMutation.mutateAsync({
+              images: [uploadResponse.data.originalPath],
+              copies,
+              gapMm: photoGapMm,
+            });
 
-        if (response.success && response.downloadUrl) {
-          await downloadPdf(response.downloadUrl);
-          return;
+            if (response.success && response.downloadUrl) {
+              await downloadPdf(response.downloadUrl);
+              return;
+            }
+            console.warn("Backend 600 DPI generate notice:", response.message);
+          }
+        } catch (backendErr) {
+          console.warn(
+            "Backend 600 DPI PDF unavailable, falling back to high-res local PDF:",
+            backendErr
+          );
         }
       }
 
-      throw new Error("Could not generate PDF sheet.");
-    } catch (error: any) {
-      console.log("PDF ERROR", error);
-      Alert.alert("Error", error.message || "PDF generation failed");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDirectPrint = async () => {
-    if (!image) return;
-
-    try {
-      setLoading(true);
       await generatePdf({
-        imageUri: image,
+        imageUri: resolvedImageUri,
         copies,
         passportSize: selectedSize,
         paperSize,
         showCutLines,
+        gapMm: photoGapMm,
+        borderWidth: imageBorder,
+        backgroundColor: bgColor || "#FFFFFF",
+        placement: resolvedPlacement,
       });
     } catch (error: any) {
-      console.error("Direct print failed:", error);
-      Alert.alert("Error", "Direct printing failed.");
+      console.log("PDF ERROR", error);
+      Alert.alert(
+        "Error",
+        error.message ||
+          "Could not generate 600 DPI PDF sheet. Please try fewer copies or another photo."
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <View className="flex-1 bg-slate-50 relative">
+    <View style={{ flex: 1, backgroundColor: "#f8fafc" }}>
       <Stack.Screen
         options={{
-          title: "Print & Share PDF",
-          headerTitle: "Print & Share PDF",
+          title: "Print & Export",
+          headerTitle: "Print & Export",
         }}
       />
       <ScrollView
-       scrollEnabled={!loading}
-        className="flex-1"
+        scrollEnabled={!loading}
+        style={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 50 }}
+        contentContainerStyle={{ paddingBottom: 44 }}
       >
-        {/* Header */}
-        <View className="px-5 pt-6">
-          <Text className="text-3xl font-extrabold text-slate-900">Print Sheet</Text>
-          <Text className="text-sm font-medium text-slate-500 mt-1">
-            Select paper format & create high-resolution PDF
+        {/* Clean SaaS Header + Stepper */}
+        <View style={{ paddingHorizontal: 16, paddingTop: 18 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
+            <View
+              style={{
+                backgroundColor: "#eef2ff",
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: "#c7d2fe",
+              }}
+            >
+              <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#4338ca" }}>
+                STEP 2 OF 2
+              </Text>
+            </View>
+            <Text style={{ fontSize: 11.5, fontWeight: "600", color: "#64748b" }}>
+              Sheet Layout & PDF
+            </Text>
+          </View>
+          <Text style={{ fontSize: 24, fontWeight: "800", color: "#0f172a", letterSpacing: -0.4 }}>
+            Print & Export
+          </Text>
+          <Text style={{ fontSize: 13, fontWeight: "500", color: "#64748b", marginTop: 2 }}>
+            Configure paper format, spacing, and export print-ready PDF
           </Text>
         </View>
 
         {/* Sheet Preview */}
         <PreviewSheet
-          imageUri={image}
+          imageUri={resolvedImageUri}
           copies={copies}
           passportSize={selectedSize}
           paperSize={paperSize}
           showCutLines={showCutLines}
+          gapMm={photoGapMm}
+          borderWidth={imageBorder}
+          backgroundColor={bgColor || "#FFFFFF"}
+          placement={resolvedPlacement}
         />
 
         {/* Paper Format Picker */}
-        <View className="mx-5 mt-6">
-          <Text className="text-lg font-extrabold text-slate-900 mb-3">Paper Format</Text>
-          <View className="flex-row gap-3">
-            <Pressable
+        <View style={{ marginHorizontal: 16, marginTop: 22 }}>
+          <Text style={{ fontSize: 15, fontWeight: "700", color: "#0f172a", marginBottom: 10 }}>
+            Paper Format
+          </Text>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <TouchableOpacity
+              activeOpacity={0.85}
               onPress={() => setPaperSize("A4")}
-              style={({ pressed }) => ({
+              style={{
                 flex: 1,
-                padding: 16,
-                borderRadius: 16,
-                borderWidth: paperSize === "A4" ? 2 : 1,
-                backgroundColor: paperSize === "A4" ? "#2563eb" : "#ffffff",
-                borderColor: paperSize === "A4" ? "#1d4ed8" : "#cbd5e1",
-                opacity: pressed ? 0.8 : 1,
-                elevation: paperSize === "A4" ? 2 : 1,
-              })}
+                padding: 14,
+                borderRadius: 14,
+                borderWidth: paperSize === "A4" ? 1.5 : 1,
+                backgroundColor: paperSize === "A4" ? "#eef2ff" : "#ffffff",
+                borderColor: paperSize === "A4" ? "#4f46e5" : "#e2e8f0",
+              }}
             >
               <Text
                 style={{
-                  fontWeight: "800",
-                  fontSize: 16,
-                  color: paperSize === "A4" ? "#2563EB" : "#0f172a",
+                  fontWeight: "700",
+                  fontSize: 14.5,
+                  color: paperSize === "A4" ? "#312e81" : "#0f172a",
                 }}
               >
                 A4 Sheet
               </Text>
               <Text
                 style={{
-                  fontSize: 12,
-                  marginTop: 4,
+                  fontSize: 11.5,
+                  marginTop: 3,
                   fontWeight: "600",
-                  color: paperSize === "A4" ? "#2563EB" : "#64748b",
+                  color: paperSize === "A4" ? "#4f46e5" : "#64748b",
                 }}
               >
                 210 × 297 mm
               </Text>
-            </Pressable>
+            </TouchableOpacity>
 
-            <Pressable
+            <TouchableOpacity
+              activeOpacity={0.85}
               onPress={() => setPaperSize("4x6")}
-              style={({ pressed }) => ({
+              style={{
                 flex: 1,
-                padding: 16,
-                borderRadius: 16,
-                borderWidth: paperSize === "4x6" ? 2 : 1,
-                backgroundColor: paperSize === "4x6" ? "#2563eb" : "#ffffff",
-                borderColor: paperSize === "4x6" ? "#1d4ed8" : "#cbd5e1",
-                opacity: pressed ? 0.8 : 1,
-                elevation: paperSize === "4x6" ? 2 : 1,
-              })}
+                padding: 14,
+                borderRadius: 14,
+                borderWidth: paperSize === "4x6" ? 1.5 : 1,
+                backgroundColor: paperSize === "4x6" ? "#eef2ff" : "#ffffff",
+                borderColor: paperSize === "4x6" ? "#4f46e5" : "#e2e8f0",
+              }}
             >
               <Text
                 style={{
-                  fontWeight: "800",
-                  fontSize: 16,
-                  color: paperSize === "4x6" ? "#2563EB" : "#0f172a",
+                  fontWeight: "700",
+                  fontSize: 14.5,
+                  color: paperSize === "4x6" ? "#312e81" : "#0f172a",
                 }}
               >
                 4 × 6 Inch
               </Text>
               <Text
                 style={{
-                  fontSize: 12,
-                  marginTop: 4,
+                  fontSize: 11.5,
+                  marginTop: 3,
                   fontWeight: "600",
-                  color: paperSize === "4x6" ? "#2563EB" : "#64748b",
+                  color: paperSize === "4x6" ? "#4f46e5" : "#64748b",
                 }}
               >
-                102 × 152 mm (Photo Paper)
+                101.6 × 152.4 mm
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -241,152 +272,147 @@ const printPdfMutation = useGeneratePrintPdf();
         <CopiesSelector copies={copies} onChange={setCopies} />
 
         {/* Cut Marks Switch */}
-        <View className="mx-5 mt-6 bg-white p-4 rounded-2xl border border-slate-200 flex-row items-center justify-between shadow-sm">
-          <View className="flex-row items-center">
-            <View className="w-10 h-10 rounded-full bg-slate-100 items-center justify-center mr-3">
-              <Ionicons name="cut-outline" size={20} color="#0f172a" />
+        <View
+          style={{
+            marginHorizontal: 16,
+            marginTop: 18,
+            backgroundColor: "#ffffff",
+            padding: 14,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: "#e2e8f0",
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: 12 }}>
+            <View
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 11,
+                backgroundColor: "#f1f5f9",
+                alignItems: "center",
+                justifyContent: "center",
+                marginRight: 12,
+              }}
+            >
+              <Ionicons name="cut-outline" size={18} color="#0f172a" />
             </View>
-            <View>
-              <Text className="font-bold text-slate-900 text-sm">Print Cut Lines</Text>
-              <Text className="text-xs text-slate-500">Adds dashed borders for easy scissor cutting</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontWeight: "700", color: "#0f172a", fontSize: 14 }}>
+                Cut Guides
+              </Text>
+              <Text style={{ fontSize: 11.5, color: "#64748b" }}>
+                Subtle dashed lines for clean trimming
+              </Text>
             </View>
           </View>
 
           <Switch
             value={showCutLines}
             onValueChange={setShowCutLines}
-            trackColor={{ false: "#cbd5e1", true: "#2563eb" }}
-            thumbColor="white"
+            trackColor={{ false: "#cbd5e1", true: "#4f46e5" }}
+            thumbColor="#ffffff"
           />
         </View>
 
-        {/* Inline Action Buttons inside Flow */}
-        <View className="mx-5 mt-6 mb-0 gap-2  flex justify-center items-center py-5">
-          <View  style={{backgroundColor:"#29b54c"}} className="p-5 w-full rounded-3xl flex-row justify-center items-center gap-3 text-white">
-            <Ionicons name="cloud-download-outline" size={22} color="white" />
-            <ActionButton
-              title={loading ? "Generating PDF..." : "Save / Share High-Res PDF"}
-              variant="primary"
-              onPress={handleGeneratePdf}
-              loading={loading}
-    disabled={loading}
-            // icon={}
-            />
-          </View>
+        {/* Photo Distance / Spacing Slider */}
+        <RangeSlider
+          label="Photo Spacing"
+          subtitle="Distance between photos on sheet"
+          icon="resize-outline"
+          value={photoGapMm}
+          min={0}
+          max={10}
+          step={0.5}
+          unit="mm"
+          onChange={setPhotoGapMm}
+        />
+
+        {/* Image Border Slider */}
+        <RangeSlider
+          label="Border Thickness"
+          subtitle="Clean hairline frame around each photo"
+          icon="square-outline"
+          value={imageBorder}
+          min={0}
+          max={6}
+          step={1}
+          unit="px"
+          onChange={setImageBorder}
+        />
+
+        {/* Primary SaaS Export CTA */}
+        <View style={{ marginHorizontal: 16, marginTop: 22 }}>
+          <ActionButton
+            title={loading ? "Generating PDF..." : "Export & Share High-Res PDF"}
+            variant="primary"
+            onPress={handleGeneratePdf}
+            loading={loading}
+            disabled={loading}
+            icon={<Ionicons name="download-outline" size={19} color="#ffffff" />}
+          />
         </View>
       </ScrollView>
+
       <Modal
-  visible={loading}
-  transparent
-  animationType="fade"
-  statusBarTranslucent
->
-  <View
-    style={{
-      flex: 1,
-      backgroundColor: "rgba(15,23,42,0.55)",
-      justifyContent: "center",
-      alignItems: "center",
-      paddingHorizontal: 24,
-    }}
-  >
-    <View
-      style={{
-        width: "88%",
-        maxWidth: 340,
-        backgroundColor: "#fff",
-        borderRadius: 24,
-        paddingVertical: 28,
-        paddingHorizontal: 24,
-        alignItems: "center",
-      }}
-    >
-      <ActivityIndicator
-        size="large"
-        color="#2563EB"
-      />
-
-      <Text
-        style={{
-          marginTop: 18,
-          fontSize: 20,
-          fontWeight: "700",
-          color: "#0F172A",
-          textAlign: "center",
-        }}
-      >
-        Creating High-Resolution PDF
-      </Text>
-
-      <Text
-        style={{
-          marginTop: 10,
-          fontSize: 14,
-          color: "#64748B",
-          textAlign: "center",
-          lineHeight: 22,
-        }}
-      >
-        Uploading image...
-      </Text>
-
-      <Text
-        style={{
-          marginTop: 6,
-          fontSize: 14,
-          color: "#64748B",
-          textAlign: "center",
-          lineHeight: 22,
-        }}
-      >
-        Generating 600 DPI print sheet...
-      </Text>
-
-      <Text
-        style={{
-          marginTop: 6,
-          fontSize: 14,
-          color: "#64748B",
-          textAlign: "center",
-          lineHeight: 22,
-        }}
-      >
-        Preparing download...
-      </Text>
-
-      <View
-        style={{
-          marginTop: 22,
-          width: "100%",
-          height: 8,
-          backgroundColor: "#E2E8F0",
-          borderRadius: 100,
-          overflow: "hidden",
-        }}
+        visible={loading}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
       >
         <View
           style={{
-            width: "75%",
-            height: "100%",
-            backgroundColor: "#2563EB",
-            borderRadius: 100,
+            flex: 1,
+            backgroundColor: "rgba(15,23,42,0.55)",
+            justifyContent: "center",
+            alignItems: "center",
+            paddingHorizontal: 24,
           }}
-        />
-      </View>
+        >
+          <View
+            style={{
+              width: "88%",
+              maxWidth: 340,
+              backgroundColor: "#ffffff",
+              borderRadius: 20,
+              paddingVertical: 26,
+              paddingHorizontal: 22,
+              alignItems: "center",
+              borderWidth: 1,
+              borderColor: "#e2e8f0",
+            }}
+          >
+            <ActivityIndicator size="large" color="#4f46e5" />
 
-      <Text
-        style={{
-          marginTop: 18,
-          fontSize: 12,
-          color: "#94A3B8",
-          textAlign: "center",
-        }}
-      >
-        Please don't close the app.
-      </Text>
-    </View>
-  </View>
-</Modal>
+            <Text
+              style={{
+                marginTop: 16,
+                fontSize: 18,
+                fontWeight: "700",
+                color: "#0f172a",
+                textAlign: "center",
+              }}
+            >
+              Generating 600 DPI PDF
+            </Text>
+
+            <Text
+              style={{
+                marginTop: 6,
+                fontSize: 13,
+                color: "#64748b",
+                textAlign: "center",
+                lineHeight: 20,
+              }}
+            >
+              Preparing 600 DPI {paperSize} sheet with {copies} copies...
+            </Text>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }

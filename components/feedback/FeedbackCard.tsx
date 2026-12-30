@@ -9,11 +9,17 @@ interface Props {
 }
 
 function getInitials(name: string): string {
-  return name.split(" ").map((w) => w[0]).join("").toUpperCase().slice(0, 2);
+  const parts = (name || "U").trim().split(/\s+/);
+  return parts
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
 }
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Recent";
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
@@ -21,81 +27,123 @@ const FeedbackCard = memo(function FeedbackCard({ item }: Props) {
   const isSuggestion = item.type === "suggestion";
 
   return (
-    <View style={{
-      backgroundColor: "#fff",
-      borderRadius: 18,
-      padding: 18,
-      marginBottom: 12,
-      borderWidth: 1,
-      borderColor: "#e5e7eb",
-      shadowColor: "#000",
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.05,
-      shadowRadius: 8,
-      elevation: 2,
-    }}>
+    <View
+      style={{
+        backgroundColor: "#ffffff",
+        borderRadius: 18,
+        padding: 16,
+        marginBottom: 12,
+        borderWidth: 1,
+        borderColor: "#e2e8f0",
+        shadowColor: "#0f172a",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.04,
+        shadowRadius: 8,
+        elevation: 2,
+      }}
+    >
       {/* Header row */}
-      <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
-        {/* Avatar */}
-        <View style={{
-          width: 44, height: 44, borderRadius: 999,
-          backgroundColor: "#111",
-          alignItems: "center", justifyContent: "center", marginRight: 12,
-        }}>
-          <Text style={{ color: "#fff", fontSize: 14, fontWeight: "800" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
+        <View
+          style={{
+            width: 42,
+            height: 42,
+            borderRadius: 21,
+            backgroundColor: "#eef2ff",
+            borderWidth: 1,
+            borderColor: "#c7d2fe",
+            alignItems: "center",
+            justifyContent: "center",
+            marginRight: 12,
+          }}
+        >
+          <Text style={{ color: "#4338ca", fontSize: 13.5, fontWeight: "800" }}>
             {getInitials(item.name)}
           </Text>
         </View>
 
-        {/* Name + date */}
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: "#111", fontSize: 15, fontWeight: "800" }} numberOfLines={1}>
+        <View style={{ flex: 1, marginRight: 8 }}>
+          <Text style={{ color: "#0f172a", fontSize: 14.5, fontWeight: "700" }} numberOfLines={1}>
             {item.name}
           </Text>
-          <Text style={{ color: "#9ca3af", fontSize: 11, fontWeight: "600", marginTop: 2 }}>
+          <Text style={{ color: "#64748b", fontSize: 11.5, fontWeight: "500", marginTop: 1 }}>
             {formatDate(item.createdAt)}
           </Text>
         </View>
 
-        {/* Type badge */}
-        <View style={{
-          backgroundColor: isSuggestion ? "#f9fafb" : "#f3f4f6",
-          paddingHorizontal: 10, paddingVertical: 4,
-          borderRadius: 999, borderWidth: 1,
-          borderColor: isSuggestion ? "#d1d5db" : "#e5e7eb",
-        }}>
-          <Text style={{ color: "#374151", fontSize: 10, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.8 }}>
-            {isSuggestion ? "💡 Idea" : "⭐ Review"}
+        <View
+          style={{
+            backgroundColor: isSuggestion ? "#fffbeb" : "#eef2ff",
+            paddingHorizontal: 9,
+            paddingVertical: 4,
+            borderRadius: 999,
+            borderWidth: 1,
+            borderColor: isSuggestion ? "#fde68a" : "#c7d2fe",
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 4,
+          }}
+        >
+          <Ionicons
+            name={isSuggestion ? "bulb-outline" : "star"}
+            size={11}
+            color={isSuggestion ? "#b45309" : "#4338ca"}
+          />
+          <Text
+            style={{
+              color: isSuggestion ? "#b45309" : "#4338ca",
+              fontSize: 10.5,
+              fontWeight: "700",
+            }}
+          >
+            {isSuggestion ? "Idea" : "Review"}
           </Text>
         </View>
       </View>
 
-      {/* Stars */}
-      <StarRating rating={item.rating} size={17} interactive={false} />
+      <StarRating rating={item.rating} size={15} interactive={false} />
 
-      {/* Comment */}
-      <Text style={{ color: "#374151", fontSize: 14, fontWeight: "500", lineHeight: 22, marginTop: 10 }}>
+      <Text
+        style={{
+          color: "#334155",
+          fontSize: 13.5,
+          fontWeight: "500",
+          lineHeight: 20,
+          marginTop: 9,
+        }}
+      >
         {item.comment}
       </Text>
 
-      {/* Admin reply */}
-      {item.adminReply && (
-        <View style={{
-          marginTop: 12, backgroundColor: "#f9fafb",
-          borderRadius: 12, padding: 12,
-          borderLeftWidth: 3, borderLeftColor: "#111",
-        }}>
-          <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 5 }}>
-            <Ionicons name="shield-checkmark-outline" size={13} color="#111" />
-            <Text style={{ color: "#111", fontSize: 11, fontWeight: "800", marginLeft: 5, letterSpacing: 0.5 }}>
-              OFFICIAL REPLY
+      {item.adminReply ? (
+        <View
+          style={{
+            marginTop: 12,
+            backgroundColor: "#f8fafc",
+            borderRadius: 12,
+            padding: 12,
+            borderLeftWidth: 3,
+            borderLeftColor: "#4f46e5",
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
+            <Ionicons name="checkmark-circle" size={13} color="#4f46e5" />
+            <Text
+              style={{
+                color: "#4338ca",
+                fontSize: 11,
+                fontWeight: "700",
+                marginLeft: 5,
+              }}
+            >
+              Official Reply
             </Text>
           </View>
-          <Text style={{ color: "#6b7280", fontSize: 13, lineHeight: 20 }}>
+          <Text style={{ color: "#475569", fontSize: 12.5, lineHeight: 18 }}>
             {item.adminReply}
           </Text>
         </View>
-      )}
+      ) : null}
     </View>
   );
 });

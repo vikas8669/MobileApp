@@ -84,18 +84,22 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
       case 'executive':
         return (
           <View style={[styles.thumbnail, styles.executiveThumbnail]}>
-            {/* Navy Top Banner */}
+            {/* Executive White Header + Bottom Navy Border */}
             <View style={styles.execBanner}>
-              <View style={[styles.line, { width: 65, height: 5, backgroundColor: '#ffffff', marginBottom: 2 }]} />
-              <View style={[styles.line, { width: 90, height: 2.5, backgroundColor: '#93c5fd' }]} />
+              <View style={[styles.line, { width: 65, height: 5, backgroundColor: '#0f172a', marginBottom: 2 }]} />
+              <View style={[styles.line, { width: 85, height: 2.5, backgroundColor: '#475569' }]} />
             </View>
-            {/* Content with Navy Accents */}
+            {/* Content with Left-Bordered Navy Section Headers */}
             <View style={{ padding: 6 }}>
-              <View style={[styles.line, { width: 45, height: 3.5, backgroundColor: '#0f172a', marginBottom: 2 }]} />
+              <View style={{ borderLeftWidth: 2, borderLeftColor: '#0f172a', backgroundColor: '#f8fafc', paddingLeft: 3, paddingVertical: 1, marginBottom: 3 }}>
+                <View style={[styles.line, { width: 42, height: 3, backgroundColor: '#0f172a' }]} />
+              </View>
               <View style={[styles.line, { width: '85%', height: 2, backgroundColor: '#64748b', marginBottom: 1.5 }]} />
               <View style={[styles.line, { width: '70%', height: 2, backgroundColor: '#64748b', marginBottom: 5 }]} />
-              
-              <View style={[styles.line, { width: 50, height: 3.5, backgroundColor: '#0f172a', marginBottom: 2 }]} />
+
+              <View style={{ borderLeftWidth: 2, borderLeftColor: '#0f172a', backgroundColor: '#f8fafc', paddingLeft: 3, paddingVertical: 1, marginBottom: 3 }}>
+                <View style={[styles.line, { width: 48, height: 3, backgroundColor: '#0f172a' }]} />
+              </View>
               <View style={[styles.line, { width: '80%', height: 2, backgroundColor: '#64748b' }]} />
             </View>
           </View>
@@ -305,11 +309,13 @@ const styles = StyleSheet.create({
   },
   // Executive
   executiveThumbnail: {
-    backgroundColor: '#fafafa',
+    backgroundColor: '#ffffff',
   },
   execBanner: {
-    backgroundColor: '#0f172a',
-    paddingVertical: 8,
+    backgroundColor: '#ffffff',
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#0f172a',
+    paddingVertical: 6,
     paddingHorizontal: 6,
   },
   // Minimal

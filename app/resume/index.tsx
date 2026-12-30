@@ -6,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -18,6 +17,7 @@ import { ConfirmDialog } from '@/components/resume/ConfirmDialog';
 import {
   getAllResumes,
   getDraftResume,
+  getResumeById,
   saveDraftResume,
   createEmptyResume,
   saveResume,
@@ -48,18 +48,45 @@ export default function ResumeIndexScreen() {
       const localList = await getAllResumes();
       setResumes(localList);
 
-      // 3. Fetch from backend if logged in
+      // 3. Fetch from backend if logged in without overwriting newer unsynced local edits
       const user = await authService.getUser();
       if (user) {
         const apiRes = await resumeApiService.getResumes();
         if (apiRes.success && Array.isArray(apiRes.data)) {
-          setResumes(apiRes.data);
-          for (const item of apiRes.data) {
-            await saveResume(item);
+          const mergedList: ResumeData[] = [];
+          for (const remoteItem of apiRes.data) {
+            const localMatch = localList.find(
+              (l) => l.id === remoteItem.id || (l._id && l._id === remoteItem._id)
+            );
+            if (localMatch?.isUnsynced) {
+              mergedList.push(localMatch);
+            } else {
+              mergedList.push(remoteItem);
+              await saveResume(remoteItem);
+            }
+          }
+          for (const localOnly of localList) {
+            const existsInMerged = mergedList.some(
+              (m) => m.id === localOnly.id || (m._id && m._id === localOnly._id)
+            );
+            if (!existsInMerged) {
+              mergedList.push(localOnly);
+            }
+          }
+          setResumes(mergedList.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)));
+
+          if (draft) {
+            const updatedDraft = mergedList.find(
+              (m) => m.id === draft.id || (m._id && m._id === draft._id)
+            );
+            if (updatedDraft && !draft.isUnsynced) {
+              setDraftResume(updatedDraft);
+              await saveDraftResume(updatedDraft);
+            }
           }
         }
       }
-    } catch (err) {
+    } catch {
       // Offline fallback
     } finally {
       setLoading(false);
@@ -73,21 +100,50 @@ export default function ResumeIndexScreen() {
   );
 
   const handleSelectTemplate = async (template: ResumeTemplateMeta) => {
-    // 1. Get or create draft
-    let active = draftResume || (await getDraftResume());
-    if (!active) {
-      active = createEmptyResume();
+    // 1. Get or create draft without mutating state directly
+    const base = draftResume || (await getDraftResume()) || createEmptyResume();
+
+    // 2. Apply selected template to both draft and saved entry (if already saved)
+    const updatedActive: ResumeData = {
+      ...base,
+      templateId: template.id,
+      templateVersion: template.version,
+      updatedAt: Date.now(),
+      isUnsynced: true,
+    };
+
+    setDraftResume(updatedActive);
+    await saveDraftResume(updatedActive);
+    const existingSaved = await getResumeById(updatedActive._id || updatedActive.id);
+    if (existingSaved) {
+      await saveResume(updatedActive);
     }
 
-    // 2. Update with chosen template
-    active.templateId = template.id;
-    active.templateVersion = template.version;
-    await saveDraftResume(active);
-
-    // 3. Navigate straight to Resume Builder!
+    // 3. Navigate straight to Resume Builder with explicit templateId
     router.push({
       pathname: '/resume/preview' as any,
-      params: { id: active._id || active.id },
+      params: {
+        id: updatedActive._id || updatedActive.id,
+        templateId: template.id,
+      },
+    });
+  };
+
+  const handleStartNewResume = async () => {
+    const fresh = createEmptyResume();
+    if (draftResume?.templateId) {
+      fresh.templateId = draftResume.templateId;
+      fresh.templateVersion = draftResume.templateVersion;
+    }
+    setDraftResume(fresh);
+    await saveDraftResume(fresh);
+    router.push({
+      pathname: '/resume/preview' as any,
+      params: {
+        id: fresh.id,
+        templateId: fresh.templateId,
+        mode: 'editor',
+      },
     });
   };
 
@@ -95,23 +151,28 @@ export default function ResumeIndexScreen() {
     if (!draftResume) return;
     router.push({
       pathname: '/resume/preview' as any,
-      params: { id: draftResume._id || draftResume.id },
+      params: {
+        id: draftResume._id || draftResume.id,
+        templateId: draftResume.templateId,
+      },
     });
   };
 
   const handleEditSaved = async (item: ResumeData) => {
     await saveDraftResume(item);
+    setDraftResume(item);
     router.push({
       pathname: '/resume/preview' as any,
-      params: { id: item._id || item.id },
+      params: { id: item._id || item.id, templateId: item.templateId, mode: 'editor' },
     });
   };
 
   const handlePreviewSaved = async (item: ResumeData) => {
     await saveDraftResume(item);
+    setDraftResume(item);
     router.push({
       pathname: '/resume/preview' as any,
-      params: { id: item._id || item.id },
+      params: { id: item._id || item.id, templateId: item.templateId },
     });
   };
 
@@ -120,7 +181,7 @@ export default function ResumeIndexScreen() {
       await deleteResume(deleteTargetId);
       try {
         await resumeApiService.deleteResume(deleteTargetId);
-      } catch (e) {
+      } catch {
         // offline
       }
       setDeleteTargetId(null);
@@ -159,7 +220,7 @@ export default function ResumeIndexScreen() {
           </View>
           <Text style={styles.title}>Choose a Template</Text>
           <Text style={styles.subtitle}>
-            Select a verified ATS template below. You'll enter your details next, then preview and download your high-res PDF.
+            Select a verified ATS template below. You&apos;ll enter your details next, then preview and download your high-res PDF.
           </Text>
         </View>
 
@@ -258,8 +319,18 @@ export default function ResumeIndexScreen() {
 
         {/* Section Heading */}
         <View style={styles.templatesHeaderRow}>
-          <Text style={styles.templatesSectionTitle}>Available Templates</Text>
-          <Text style={styles.templatesCount}>{RESUME_TEMPLATES.length} Designs</Text>
+          <View>
+            <Text style={styles.templatesSectionTitle}>Available Templates</Text>
+            <Text style={styles.templatesCount}>{RESUME_TEMPLATES.length} Designs</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.newResumeBtn}
+            onPress={handleStartNewResume}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="add-circle-outline" size={15} color={Colors.primary} />
+            <Text style={styles.newResumeBtnText}>New Resume</Text>
+          </TouchableOpacity>
         </View>
 
         {/* Template Gallery Cards */}
@@ -476,5 +547,21 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     color: Colors.textSecondary,
     fontWeight: '600',
+  },
+  newResumeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: Colors.primaryBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: BorderRadius.md,
+  },
+  newResumeBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.primary,
   },
 });

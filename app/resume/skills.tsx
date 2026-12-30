@@ -9,7 +9,8 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardState } from '@/hooks/useKeyboardState';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ProgressBar } from '@/components/resume/ProgressBar';
@@ -35,6 +36,8 @@ const POPULAR_SKILLS = [
 
 export default function ResumeSkillsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { keyboardVisible, keyboardHeight } = useKeyboardState();
   const { resume, addSkill, deleteSkill } = useResume();
   const [skillInput, setSkillInput] = useState('');
 
@@ -78,8 +81,17 @@ export default function ResumeSkillsScreen() {
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 8 : 0}
       >
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            keyboardVisible && { paddingBottom: Math.max(keyboardHeight * 0.25, 72) },
+          ]}
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
           {/* Custom Input */}
           <View style={styles.inputContainer}>
             <TextInput

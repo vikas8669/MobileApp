@@ -10,7 +10,8 @@ import {
   Platform,
   Keyboard,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardState } from '@/hooks/useKeyboardState';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ProgressBar } from '@/components/resume/ProgressBar';
@@ -24,6 +25,8 @@ import { Colors, Typography, Spacing, BorderRadius, Shadows } from '@/constants/
 
 export default function ResumeEducationScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { keyboardHeight } = useKeyboardState();
   const { resume, addEducation, updateEducation, deleteEducation } = useResume();
 
   const [modalVisible, setModalVisible] = useState(false);
@@ -146,8 +149,13 @@ export default function ResumeEducationScreen() {
         onRequestClose={() => setModalVisible(false)}
       >
         <KeyboardAvoidingView
-          style={styles.modalOverlay}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={[
+            styles.modalOverlay,
+            Platform.OS === 'android' && keyboardHeight > 0
+              ? { paddingBottom: Math.max(keyboardHeight - insets.bottom, 0) }
+              : null,
+          ]}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
@@ -167,7 +175,13 @@ export default function ResumeEducationScreen() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              automaticallyAdjustKeyboardInsets
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              contentContainerStyle={{ paddingBottom: 16 }}
+            >
               <Input
                 label="Qualification"
                 placeholder="e.g. 10th / 12th / BA / B.Com / Diploma"

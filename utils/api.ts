@@ -51,11 +51,15 @@ export async function generateBackendPrintPdf(
   type: number = 16,
   gapMm: number = 2
 ): Promise<ApiResponse<null>> {
-  const res = await apiClient.post(API_ENDPOINTS.PRINT.GENERATE, {
-    images,
-    type,
-    gapMm,
-  });
+  const res = await apiClient.post(
+    API_ENDPOINTS.PRINT.GENERATE,
+    {
+      images,
+      type,
+      gapMm,
+    },
+    { timeoutMs: 60000 }
+  );
 
   if (res.success && res.downloadUrl) {
     res.downloadUrl = buildApiUrl(res.downloadUrl);

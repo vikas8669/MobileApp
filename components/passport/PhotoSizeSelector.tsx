@@ -1,5 +1,5 @@
 import React, { memo, useCallback } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { PassportSize } from "@/utils/types";
 import * as Haptics from "expo-haptics";
 
@@ -23,51 +23,109 @@ const PhotoSizeSelector = memo(function PhotoSizeSelector({
   );
 
   return (
-    <View style={{ marginTop: 24 }}>
-      <View style={{ marginHorizontal: 20, marginBottom: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Text style={{ fontSize: 18, fontWeight: "800", color: "#0f172a" }}>
-          Select Photo Size
+    <View style={{ marginTop: 20 }}>
+      <View
+        style={{
+          marginHorizontal: 16,
+          marginBottom: 10,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <Text style={{ fontSize: 15, fontWeight: "700", color: "#0f172a" }}>
+          Output Format
         </Text>
-        <Text style={{ fontSize: 13, fontWeight: "700", color: "#2563eb" }}>
-          {selected.name} ({selected.width}×{selected.height} {selected.unit})
-        </Text>
+        <View
+          style={{
+            backgroundColor: "#eef2ff",
+            paddingHorizontal: 9,
+            paddingVertical: 3,
+            borderRadius: 999,
+            borderWidth: 1,
+            borderColor: "#c7d2fe",
+          }}
+        >
+          <Text style={{ fontSize: 11.5, fontWeight: "700", color: "#4338ca" }}>
+            {selected.width} × {selected.height} {selected.unit}
+          </Text>
+        </View>
       </View>
 
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}
+        contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}
       >
         {sizes.map((item) => {
           const isSelected = selected.id === item.id;
           return (
-            <Pressable
+            <TouchableOpacity
               key={item.id}
+              activeOpacity={0.85}
               onPress={() => handleSelect(item)}
-              style={({ pressed }) => ({
-                minWidth: 145,
-                padding: 16,
+              style={{
+                minWidth: 148,
+                padding: 13,
                 borderRadius: 16,
-                borderWidth: isSelected ? 2 : 1,
-                backgroundColor: isSelected ? "#2563eb" : "#f8fafc",
-                borderColor: isSelected ? "#1d4ed8" : "#cbd5e1",
-                opacity: pressed ? 0.85 : 1,
-              })}
+                borderWidth: isSelected ? 1.5 : 1,
+                backgroundColor: isSelected ? "#eef2ff" : "#ffffff",
+                borderColor: isSelected ? "#4f46e5" : "#e2e8f0",
+              }}
             >
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-                <Text style={{ fontSize: 24 }}>{item.flag}</Text>
-                {isSelected && (
-                  <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: "#ffffff", alignItems: "center", justifyContent: "center" }}>
-                    <Text style={{ color: "#2563eb", fontSize: 12, fontWeight: "900" }}>✓</Text>
-                  </View>
-                )}
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  marginBottom: 8,
+                }}
+              >
+                <View
+                  style={{
+                    backgroundColor: isSelected ? "#e0e7ff" : "#f1f5f9",
+                    paddingHorizontal: 7,
+                    paddingVertical: 3,
+                    borderRadius: 7,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: "800",
+                      color: isSelected ? "#4338ca" : "#475569",
+                      textTransform: "uppercase",
+                    }}
+                  >
+                    {item.country}
+                  </Text>
+                </View>
+
+                <View
+                  style={{
+                    width: 18,
+                    height: 18,
+                    borderRadius: 9,
+                    backgroundColor: isSelected ? "#4f46e5" : "#f1f5f9",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderWidth: 1,
+                    borderColor: isSelected ? "#4f46e5" : "#cbd5e1",
+                  }}
+                >
+                  {isSelected ? (
+                    <Text style={{ color: "#ffffff", fontSize: 10.5, fontWeight: "900" }}>
+                      ✓
+                    </Text>
+                  ) : null}
+                </View>
               </View>
 
               <Text
                 style={{
-                  fontWeight: "800",
-                  fontSize: 15,
-                  color: isSelected ? "#2563EB" : "#0f172a",
+                  fontWeight: "700",
+                  fontSize: 14,
+                  color: isSelected ? "#1e1b4b" : "#0f172a",
                 }}
                 numberOfLines={1}
               >
@@ -76,15 +134,15 @@ const PhotoSizeSelector = memo(function PhotoSizeSelector({
 
               <Text
                 style={{
-                  fontSize: 12,
-                  marginTop: 4,
+                  fontSize: 11.5,
+                  marginTop: 3,
                   fontWeight: "600",
-                  color: isSelected ? "#2563EB" : "#475569",
+                  color: isSelected ? "#4f46e5" : "#64748b",
                 }}
               >
                 {item.width} × {item.height} {item.unit}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           );
         })}
       </ScrollView>

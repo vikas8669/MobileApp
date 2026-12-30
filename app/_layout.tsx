@@ -14,6 +14,7 @@ export default function RootLayout() {
             headerTitleStyle: { fontWeight: "700", fontSize: 18, color: "#0f172a" },
             headerTintColor: "#0f172a",
             headerBackTitle: "Back",
+            contentStyle: { backgroundColor: "#ffffff" },
           }}
         >
           {/* Splash & Onboarding — no header */}
@@ -34,6 +35,10 @@ export default function RootLayout() {
           <Stack.Screen name="passport/faceGuide" options={{ title: "Official Compliance Guide", headerTitle: "Official Compliance Guide" }} />
           {/* Resume Maker Sub-Screens */}
           <Stack.Screen name="resume" options={{ headerShown: false }} />
+
+          {/* Payment Callback Routes */}
+          <Stack.Screen name="payment-success" options={{ headerShown: false }} />
+          <Stack.Screen name="payment-cancel" options={{ headerShown: false }} />
         </Stack>
       </QueryProvider>
     </SafeAreaProvider>

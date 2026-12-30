@@ -4,12 +4,14 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  SafeAreaView,
   ScrollView,
   ActivityIndicator,
   Alert,
   StatusBar,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Stack } from 'expo-router';
 
@@ -64,7 +66,16 @@ export default function ForgotPasswordScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <StatusBar barStyle="dark-content" />
 
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <ScrollView
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: 32 }}
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
         {/* Top Header */}
         <View className="relative bg-white pt-10 pb-6 px-6 border-b border-slate-100 items-center">
           {/* Top Back Button */}
@@ -119,7 +130,7 @@ export default function ForgotPasswordScreen() {
           ) : (
             <View className="gap-4">
               <Text className="text-xs text-slate-500 leading-relaxed font-medium">
-                Enter the email address associated with your PrintPix account. We'll send you an instant reset link.
+                Enter the email address associated with your PrintPix account. We&apos;ll send you an instant reset link.
               </Text>
 
               <View>
@@ -179,6 +190,7 @@ export default function ForgotPasswordScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

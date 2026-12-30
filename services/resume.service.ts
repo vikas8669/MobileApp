@@ -48,6 +48,7 @@ export function convertMobileToBackend(resume: ResumeData): any {
       maritalStatus: resume.personal.maritalStatus || '',
       date: resume.personal.date || '',
       place: resume.personal.place || '',
+      declaration: resume.personal.declaration || '',
       customLinks: resume.personal.customLinks || [],
     },
     visibility: resume.visibility || {},
@@ -101,7 +102,9 @@ export function convertBackendToMobile(data: any): ResumeData {
       gender: data.personalInfo?.gender || 'Male',
       nationality: data.personalInfo?.nationality || 'Indian',
       maritalStatus: data.personalInfo?.maritalStatus || 'Unmarried',
-      declaration: 'I hereby declare that the above information given by me is true to best of my Knowledge.',
+      declaration:
+        data.personalInfo?.declaration ||
+        'I hereby declare that the above information given by me is true to best of my Knowledge.',
       date: data.personalInfo?.date || '',
       place: data.personalInfo?.place || '',
       customLinks: data.personalInfo?.customLinks || [],
@@ -324,8 +327,7 @@ export const resumeApiService = {
         raw.isCurrentResumeUnlocked ||
         raw.data?.isCurrentResumeUnlocked ||
         raw.isUnlocked ||
-        raw.data?.isUnlocked ||
-        isPaid
+        raw.data?.isUnlocked
       );
 
       const normalizedData: ResumePaymentStatus = {
@@ -363,7 +365,7 @@ export const resumeApiService = {
     const res = await apiClient.post(API_ENDPOINTS.RESUMES.PAYMENT_ORDER, {
       packId,
       planId: packId,
-      resumeId,
+      ...(resumeId ? { resumeId } : {}),
     });
     if (res.success) {
       const raw = (res.data || res) as any;
@@ -386,7 +388,34 @@ export const resumeApiService = {
     return res;
   },
 
-  async verifyPayment(orderId: string, paymentId: string, signature: string): Promise<ApiResponse<any>> {
+  async getPaymentOrderStatus(orderId: string, timeoutMs?: number): Promise<ApiResponse<{
+    orderId: string;
+    status: 'created' | 'authorized' | 'captured' | 'paid' | 'pending' | 'failed' | 'refunded';
+    paymentStatus?: string;
+    paymentId?: string;
+  }>> {
+    const res = await apiClient.get<any>(API_ENDPOINTS.RESUMES.PAYMENT_ORDER_STATUS(orderId), { timeoutMs });
+    if (res.success) {
+      const raw = (res.data || res) as any;
+      return {
+        ...res,
+        data: {
+          orderId: raw.orderId || orderId,
+          status: raw.status || raw.paymentStatus || 'created',
+          paymentStatus: raw.paymentStatus,
+          paymentId: raw.paymentId,
+        },
+      };
+    }
+    return res;
+  },
+
+  async verifyPayment(
+    orderId: string,
+    paymentId: string,
+    signature: string,
+    resumeId?: string
+  ): Promise<ApiResponse<any>> {
     return apiClient.post(API_ENDPOINTS.RESUMES.PAYMENT_VERIFY, {
       razorpayOrderId: orderId,
       razorpayPaymentId: paymentId,
@@ -397,6 +426,7 @@ export const resumeApiService = {
       razorpay_order_id: orderId,
       razorpay_payment_id: paymentId,
       razorpay_signature: signature,
+      ...(resumeId ? { resumeId } : {}),
     });
   },
 };

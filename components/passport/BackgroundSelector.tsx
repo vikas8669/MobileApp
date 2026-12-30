@@ -1,5 +1,5 @@
 import React, { memo, useCallback } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 import * as Haptics from "expo-haptics";
 
 interface Props {
@@ -8,11 +8,11 @@ interface Props {
 }
 
 export const BACKGROUND_COLORS = [
-  { id: "white", name: "White", hex: "#FFFFFF" },
-  { id: "off-white", name: "Off-White", hex: "#F8FAFC" },
-  { id: "light-blue", name: "Light Blue", hex: "#DCEAFE" },
-  { id: "light-gray", name: "Light Gray", hex: "#E2E8F0" },
-  { id: "cream", name: "Cream", hex: "#FEF9C3" },
+  { id: "white", name: "Pure White", hex: "#FFFFFF" },
+  { id: "off-white", name: "Soft White", hex: "#F8FAFC" },
+  { id: "light-blue", name: "Studio Blue", hex: "#DCEAFE" },
+  { id: "light-gray", name: "Cool Gray", hex: "#E2E8F0" },
+  { id: "cream", name: "Warm Cream", hex: "#FEF9C3" },
 ];
 
 const BackgroundSelector = memo(function BackgroundSelector({
@@ -28,44 +28,52 @@ const BackgroundSelector = memo(function BackgroundSelector({
   );
 
   return (
-    <View className="mx-5 mt-6">
-      <Text className="text-lg font-bold text-slate-900 mb-3">
-        Passport Background Color
+    <View style={{ marginHorizontal: 16, marginTop: 18 }}>
+      <Text style={{ fontSize: 15, fontWeight: "700", color: "#0f172a", marginBottom: 10 }}>
+        Backdrop Tone
       </Text>
 
-      <View className="flex-row gap-3">
+      <View style={{ flexDirection: "row", gap: 8 }}>
         {BACKGROUND_COLORS.map((item) => {
           const isSelected = selectedColor.toLowerCase() === item.hex.toLowerCase();
           return (
-            <Pressable
+            <TouchableOpacity
               key={item.id}
+              activeOpacity={0.85}
               onPress={() => handleSelect(item.hex)}
-              style={({ pressed }) => ({
+              style={{
                 flex: 1,
-                padding: 8,
-                borderRadius: 16,
+                paddingVertical: 8,
+                paddingHorizontal: 4,
+                borderRadius: 14,
                 alignItems: "center",
-                borderWidth: 1,
-                backgroundColor: isSelected ? "#eff6ff" : "#ffffff",
-                borderColor: isSelected ? "#2563eb" : "#e2e8f0",
-                opacity: pressed ? 0.8 : 1,
-              })}
+                borderWidth: isSelected ? 1.5 : 1,
+                backgroundColor: isSelected ? "#eef2ff" : "#ffffff",
+                borderColor: isSelected ? "#4f46e5" : "#e2e8f0",
+              }}
             >
               <View
-                className="w-8 h-8 rounded-full border border-slate-300 mb-1"
-                style={{ backgroundColor: item.hex }}
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: isSelected ? "#4f46e5" : "#cbd5e1",
+                  marginBottom: 4,
+                  backgroundColor: item.hex,
+                }}
               />
               <Text
                 style={{
-                  fontSize: 12,
+                  fontSize: 10.5,
                   fontWeight: "600",
-                  color: isSelected ? "#1d4ed8" : "#475569",
+                  color: isSelected ? "#4338ca" : "#475569",
                 }}
                 numberOfLines={1}
               >
-                {item.name}
+                {item.name.split(" ")[0]}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           );
         })}
       </View>

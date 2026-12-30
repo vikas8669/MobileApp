@@ -51,6 +51,7 @@ const Layout = () => {
             >
                 <Tabs.Screen name='index' options={{
                     title: "Home",
+                    headerShown: false,
                     tabBarIcon: ({ color, size }) => (
                         <Ionicons name="home" size={size} color={typeof color === 'string' ? color : '#2563EB'} />
                     ),

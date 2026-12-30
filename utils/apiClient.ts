@@ -1,5 +1,4 @@
 import { API_CONFIG, buildApiUrl } from "@/config/api.config";
-import { File } from "expo-file-system";
 import { Platform } from "react-native";
 
 function getAuthService() {
@@ -159,20 +158,37 @@ export const apiClient = {
     const url = buildApiUrl(endpoint);
     const accessToken = await getAuthService().getAccessToken();
 
-    const filename = fileUri.split("/").pop() || "upload.jpg";
+    const cleanUri = fileUri.trim();
+    const rawName = cleanUri.split("?")[0].split("#")[0].split("/").pop() || "upload.jpg";
+    const filename = /\.\w+$/.test(rawName) ? rawName : `${rawName}.jpg`;
     const match = /\.(\w+)$/.exec(filename);
-    const type = match ? `image/${match[1].toLowerCase()}` : "image/jpeg";
+    const ext = match ? match[1].toLowerCase() : "jpeg";
+    const type =
+      ext === "png"
+        ? "image/png"
+        : ext === "webp"
+        ? "image/webp"
+        : "image/jpeg";
 
     const formData = new FormData();
 
-    try {
-      const response = await fetch(fileUri);
-      const blob = await response.blob();
-      formData.append(fieldName, blob, filename);
-    } catch (blobError) {
-      console.warn("Blob fetch failed, falling back to react-native file object:", blobError);
+    if (Platform.OS === "web") {
+      try {
+        const response = await fetch(cleanUri);
+        const blob = await response.blob();
+        formData.append(fieldName, blob, filename);
+      } catch (blobError) {
+        console.warn("Web blob fetch failed, falling back to file object:", blobError);
+        formData.append(fieldName, {
+          uri: cleanUri,
+          name: filename,
+          type,
+        } as any);
+      }
+    } else {
+      // React Native Android/iOS FormData requires { uri, name, type } instead of fetch().blob()
       formData.append(fieldName, {
-        uri: fileUri,
+        uri: cleanUri,
         name: filename,
         type,
       } as any);
@@ -191,12 +207,17 @@ export const apiClient = {
       headers["Authorization"] = `Bearer ${accessToken}`;
     }
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 60000);
+
     try {
       const response = await fetch(url, {
         method: "POST",
         body: formData,
         headers,
+        signal: controller.signal,
       });
+      clearTimeout(timer);
 
       const json = await response.json().catch(() => ({}));
 
@@ -210,11 +231,15 @@ export const apiClient = {
 
       return json;
     } catch (error: any) {
+      clearTimeout(timer);
       console.log("Upload Error:", error);
 
       return {
         success: false,
-        message: error.message || "Upload failed",
+        message:
+          error?.name === "AbortError"
+            ? "Upload timed out. Please retry."
+            : error.message || "Upload failed",
         error,
       };
     }

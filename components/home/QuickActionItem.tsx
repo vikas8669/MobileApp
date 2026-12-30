@@ -1,8 +1,8 @@
 import React, { useState } from "react";
 import {
   FlatList,
-  Pressable,
   Text,
+  TouchableOpacity,
   View,
   useWindowDimensions,
 } from "react-native";
@@ -21,7 +21,7 @@ const actions = [
   },
   {
     id: "2",
-    title: "Editor Workshop",
+    title: "Editor Studio",
     icon: "options-outline",
     color: "#4F46E5",
     badge: "PRO",
@@ -45,7 +45,7 @@ const actions = [
   },
   {
     id: "5",
-    title: "A4 Passport Print",
+    title: "A4 Passport",
     icon: "print-outline",
     color: "#D97706",
     badge: "Sheet",
@@ -65,8 +65,8 @@ export default function QuickActionsGrid() {
   const { width } = useWindowDimensions();
   const [showPresetsModal, setShowPresetsModal] = useState(false);
 
-  const iconSize = width < 360 ? 24 : 28;
-  const cardWidth = (width - 48) / 3;
+  const iconSize = width < 360 ? 22 : 26;
+  const cardWidth = Math.floor((width - 32 - 20) / 3);
 
   return (
     <>
@@ -77,10 +77,11 @@ export default function QuickActionsGrid() {
         keyExtractor={(item) => item.id}
         columnWrapperStyle={{
           justifyContent: "space-between",
-          marginBottom: 14,
+          marginBottom: 10,
         }}
         renderItem={({ item }) => (
-          <Pressable
+          <TouchableOpacity
+            activeOpacity={0.85}
             onPress={() => {
               if (item.action === "govt-presets-modal") {
                 setShowPresetsModal(true);
@@ -88,23 +89,47 @@ export default function QuickActionsGrid() {
                 router.push(item.route as any);
               }
             }}
-            className="bg-white rounded-3xl p-3.5 items-center justify-between border border-slate-100 shadow-sm active:scale-95"
             style={{
               width: cardWidth,
-              minHeight: 115,
+              minHeight: 112,
+              backgroundColor: "#FFFFFF",
+              borderRadius: 20,
+              padding: 10,
+              alignItems: "center",
+              justifyContent: "space-between",
+              borderWidth: 1,
+              borderColor: "#E2E8F0",
+              shadowColor: "#0F172A",
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.04,
+              shadowRadius: 6,
+              elevation: 2,
             }}
           >
             {/* Badge */}
-            <View className="self-end bg-slate-100 px-1.5 py-0.5 rounded-full">
-              <Text className="text-[9px] font-bold text-slate-600">
+            <View
+              style={{
+                alignSelf: "flex-end",
+                backgroundColor: "#F1F5F9",
+                paddingHorizontal: 6,
+                paddingVertical: 2,
+                borderRadius: 999,
+              }}
+            >
+              <Text style={{ fontSize: 9, fontWeight: "700", color: "#475569" }}>
                 {item.badge}
               </Text>
             </View>
 
             {/* Icon Circle */}
             <View
-              className="w-12 h-12 rounded-2xl justify-center items-center my-1"
               style={{
+                width: 44,
+                height: 44,
+                borderRadius: 14,
+                justifyContent: "center",
+                alignItems: "center",
+                marginVertical: 4,
                 backgroundColor: `${item.color}15`,
               }}
             >
@@ -118,11 +143,17 @@ export default function QuickActionsGrid() {
             {/* Title */}
             <Text
               numberOfLines={2}
-              className="text-xs font-extrabold text-slate-800 text-center leading-tight"
+              style={{
+                fontSize: 11.5,
+                fontWeight: "800",
+                color: "#1E293B",
+                textAlign: "center",
+                lineHeight: 15,
+              }}
             >
               {item.title}
             </Text>
-          </Pressable>
+          </TouchableOpacity>
         )}
       />
 

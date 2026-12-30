@@ -1,29 +1,88 @@
-import React, { useEffect, useState } from "react";
-import { Alert, ScrollView, Text, View, Pressable } from "react-native";
+import React, { useCallback, useRef, useState } from "react";
+import { Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
 import ImagePickerCard from "@/components/passport/ImagePickerCard";
+import EditorCanvas, {
+  getEditorFrameSize,
+  MAX_PASSPORT_ZOOM,
+  MIN_PASSPORT_ZOOM,
+} from "@/components/passport/EditorCanvas";
+import BackgroundSelector from "@/components/passport/BackgroundSelector";
+import RangeSlider from "@/components/passport/RangeSlider";
 import PhotoSizeSelector from "@/components/passport/PhotoSizeSelector";
 import CopiesSelector from "@/components/passport/CopiesSelector";
 import ActionButton from "@/components/passport/ActionButton";
 
 import { passportSizes } from "@/utils/passportSizes";
-import { PassportSize } from "@/utils/types";
-import { checkBackendHealth } from "@/utils/api";
+import { PassportSize, PhotoTransform } from "@/utils/types";
+import { FULL_PASSPORT_PLACEMENT } from "@/utils/passportLayout";
+import {
+  uploadImageToBackend,
+  removeBackgroundOnBackend,
+  getBackendImageUrl,
+} from "@/utils/api";
+import {
+  cropFramedPassportImage,
+  preparePassportWorkingImage,
+  rotatePassportImage90,
+  setPassportSessionImage,
+  setPassportSessionNaturalSize,
+  setPassportSessionPlacement,
+} from "@/utils/passportSession";
 
 export default function PassportScreen() {
   const [imageUri, setImageUri] = useState<string>();
+  const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
   const [selectedSize, setSelectedSize] = useState<PassportSize>(passportSizes[0]);
   const [copies, setCopies] = useState(16);
-  const [isBackendConnected, setIsBackendConnected] = useState<boolean>(false);
+  const [backgroundColor, setBackgroundColor] = useState<string>("#FFFFFF");
+  const [isRemovingBg, setIsRemovingBg] = useState<boolean>(false);
+  const [isPreparingImage, setIsPreparingImage] = useState<boolean>(false);
+  const [isPreparingNext, setIsPreparingNext] = useState<boolean>(false);
+  const [isCanvasDragging, setIsCanvasDragging] = useState<boolean>(false);
+  const imageSeqRef = useRef<number>(0);
 
-  useEffect(() => {
-    checkBackendHealth().then((connected) => {
-      setIsBackendConnected(connected);
-    });
-  }, []);
+  const [transform, setTransform] = useState<PhotoTransform>({
+    scale: 1,
+    translateX: 0,
+    translateY: 0,
+    rotate: 0,
+  });
+
+  const applyPickedImage = async (rawUri: string, width?: number, height?: number) => {
+    const seq = ++imageSeqRef.current;
+    const hint = width && height ? { width, height } : null;
+
+    setImageUri(rawUri);
+    setPassportSessionImage(rawUri);
+    setNaturalSize(hint);
+    setPassportSessionNaturalSize(hint);
+    setPassportSessionPlacement({ ...FULL_PASSPORT_PLACEMENT });
+    setTransform({ scale: 1, translateX: 0, translateY: 0, rotate: 0 });
+    setIsPreparingImage(true);
+
+    try {
+      const prepared = await preparePassportWorkingImage(rawUri, hint);
+      if (seq !== imageSeqRef.current || !prepared) return;
+
+      const resolvedSize =
+        prepared.width > 0 && prepared.height > 0
+          ? { width: prepared.width, height: prepared.height }
+          : hint;
+
+      setImageUri(prepared.uri);
+      setPassportSessionImage(prepared.uri);
+      setNaturalSize(resolvedSize);
+      setPassportSessionNaturalSize(resolvedSize);
+    } finally {
+      if (seq === imageSeqRef.current) {
+        setIsPreparingImage(false);
+      }
+    }
+  };
 
   const pickFromGallery = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -34,17 +93,14 @@ export default function PassportScreen() {
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
-      quality: 0.9,
+      quality: 1,
       allowsEditing: false,
-      base64: true,
+      base64: false,
     });
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
       const asset = result.assets[0];
-      const uri = asset.base64
-        ? `data:image/jpeg;base64,${asset.base64}`
-        : asset.uri;
-      setImageUri(uri);
+      await applyPickedImage(asset.uri, asset.width, asset.height);
     }
   };
 
@@ -56,97 +112,257 @@ export default function PassportScreen() {
     }
 
     const result = await ImagePicker.launchCameraAsync({
-      quality: 0.9,
+      quality: 1,
       allowsEditing: false,
-      base64: true,
+      base64: false,
     });
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
       const asset = result.assets[0];
-      const uri = asset.base64
-        ? `data:image/jpeg;base64,${asset.base64}`
-        : asset.uri;
-      setImageUri(uri);
+      await applyPickedImage(asset.uri, asset.width, asset.height);
     }
   };
 
-  const openEditor = () => {
-    if (!imageUri) return;
+  const handleClearImage = () => {
+    imageSeqRef.current += 1;
+    setImageUri(undefined);
+    setNaturalSize(null);
+    setIsPreparingImage(false);
+    setPassportSessionImage(undefined);
+    setPassportSessionNaturalSize(null);
+    setPassportSessionPlacement({ ...FULL_PASSPORT_PLACEMENT });
+    setTransform({ scale: 1, translateX: 0, translateY: 0, rotate: 0 });
+  };
+
+  const handleImageLoadFallback = useCallback((w: number, h: number) => {
+    setNaturalSize((prev) => prev || { width: w, height: h });
+  }, []);
+
+  const handleRotate = async () => {
+    if (!imageUri || isPreparingImage) return;
+    try {
+      const rotated = await rotatePassportImage90(imageUri);
+      if (rotated) {
+        const nextSize = { width: rotated.width, height: rotated.height };
+        setImageUri(rotated.uri);
+        setPassportSessionImage(rotated.uri);
+        setNaturalSize(nextSize);
+        setPassportSessionNaturalSize(nextSize);
+        setTransform((prev) => ({
+          ...prev,
+          translateX: 0,
+          translateY: 0,
+          rotate: 0,
+        }));
+      }
+    } catch (err) {
+      console.warn("Rotate fallback:", err);
+      setTransform((prev) => ({
+        ...prev,
+        translateX: 0,
+        translateY: 0,
+        rotate: (prev.rotate + 90) % 360,
+      }));
+    }
+  };
+
+  const handleAiRemoveBg = async () => {
+    if (!imageUri || isPreparingImage) return;
+    const seq = imageSeqRef.current;
+    try {
+      setIsRemovingBg(true);
+      const uploadRes = await uploadImageToBackend(imageUri);
+      if (!uploadRes.success || !uploadRes.data?._id) {
+        Alert.alert(
+          "Studio Cloud Unavailable",
+          "AI Background cutout requires an active cloud connection. You can still crop and export offline."
+        );
+        return;
+      }
+
+      const removeBgRes = await removeBackgroundOnBackend(uploadRes.data._id);
+      if (removeBgRes.success && removeBgRes.data?.output) {
+        const fullOutputUrl = getBackendImageUrl(removeBgRes.data.output);
+        const prepared = await preparePassportWorkingImage(fullOutputUrl);
+        if (seq !== imageSeqRef.current) return;
+
+        const nextUri = prepared?.uri || fullOutputUrl;
+        const nextSize =
+          prepared && prepared.width > 0 && prepared.height > 0
+            ? { width: prepared.width, height: prepared.height }
+            : null;
+
+        setImageUri(nextUri);
+        setPassportSessionImage(nextUri);
+        setNaturalSize(nextSize);
+        setPassportSessionNaturalSize(nextSize);
+      } else {
+        Alert.alert("Error", removeBgRes.message || "Background removal failed");
+      }
+    } catch {
+      Alert.alert("Connection Error", "Could not reach AI Cutout service.");
+    } finally {
+      setIsRemovingBg(false);
+    }
+  };
+
+  const continueToPrintSheet = async () => {
+    if (!imageUri || isPreparingNext || isPreparingImage) return;
+
+    let finalUri = imageUri;
+    let finalPlacement = { ...FULL_PASSPORT_PLACEMENT };
+    try {
+      setIsPreparingNext(true);
+      const { frameWidth, frameHeight } = getEditorFrameSize(selectedSize);
+      const cropped = await cropFramedPassportImage({
+        uri: imageUri,
+        naturalSize,
+        frameWidth,
+        frameHeight,
+        transform,
+        passportSize: selectedSize,
+      });
+      finalUri = cropped.uri || imageUri;
+      finalPlacement = cropped.placement;
+    } catch (cropErr) {
+      console.warn("Crop fallback:", cropErr);
+      finalUri = imageUri;
+      finalPlacement = { ...FULL_PASSPORT_PLACEMENT };
+    } finally {
+      setIsPreparingNext(false);
+    }
+
+    setPassportSessionImage(finalUri);
+    setPassportSessionPlacement(finalPlacement);
 
     router.push({
-      pathname: "/passport/editors",
+      pathname: "/passport/print",
       params: {
-        image: imageUri,
+        image: finalUri,
         sizeId: selectedSize.id,
         copies: copies.toString(),
+        bgColor: backgroundColor,
+        placement: JSON.stringify(finalPlacement),
       },
     });
   };
 
   return (
-    <ScrollView className="flex-1 bg-slate-50" 
-    showsVerticalScrollIndicator={false}
-    
+    <ScrollView
+      scrollEnabled={!isCanvasDragging}
+      style={{ flex: 1, backgroundColor: "#f8fafc" }}
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={{ paddingBottom: 40 }}
     >
-      {/* Header Banner */}
-      <View className="px-5 pt-6 pb-2">
-        <View className="flex-row items-center justify-between">
-          <View>
-            <Text className="text-3xl font-extrabold text-slate-900">Passport Photo</Text>
-            <Text className="text-sm font-medium text-slate-500 mt-1">
-              Click or upload photo to create print ready sheets
-            </Text>
-          </View>
-
-          {/* Backend Connection Indicator */}
-          <View
-            className={`px-2.5 py-1 rounded-full flex-row items-center border ${
-              isBackendConnected
-                ? "bg-emerald-50 border-emerald-200"
-                : "bg-amber-50 border-amber-200"
-            }`}
-          >
-            <View
-              className={`w-2 h-2 rounded-full mr-1.5 ${
-                isBackendConnected ? "bg-emerald-500" : "bg-amber-500"
-              }`}
-            />
-            <Text
-              className={`text-xs font-bold ${
-                isBackendConnected ? "text-emerald-700" : "text-amber-700"
-              }`}
-            >
-              {isBackendConnected ? "Backend Ready" : "Local Mode"}
-            </Text>
-          </View>
-        </View>
-
-        {/* Face Guide shortcut banner */}
-        <Pressable
-          onPress={() => router.push("/passport/faceGuide")}
-          style={({ pressed }) => pressed && { opacity: 0.8 }}
-          className="mt-4 bg-blue-50 border border-blue-200 rounded-2xl p-3.5 flex-row items-center justify-between"
+      {/* Clean SaaS Header + Stepper */}
+      <View style={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: 4 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
         >
-          <View className="flex-row items-center flex-1">
-            <View className="w-8 h-8 rounded-full bg-blue-600 items-center justify-center mr-3">
-              <Ionicons name="information-circle-outline" size={20} color="white" />
+          <View style={{ flex: 1, marginRight: 10 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
+              <View
+                style={{
+                  backgroundColor: "#eef2ff",
+                  paddingHorizontal: 8,
+                  paddingVertical: 3,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: "#c7d2fe",
+                }}
+              >
+                <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#4338ca" }}>
+                  STEP 1 OF 2
+                </Text>
+              </View>
+              <Text style={{ fontSize: 11.5, fontWeight: "600", color: "#64748b" }}>
+                Upload & Frame
+              </Text>
             </View>
-            <View className="flex-1">
-              <Text className="text-xs font-bold text-blue-900">Official Compliance Guide</Text>
-              <Text className="text-xs text-blue-700">Check photo rules for official approval</Text>
-            </View>
+            <Text style={{ fontSize: 24, fontWeight: "800", color: "#0f172a", letterSpacing: -0.4 }}>
+              Passport Studio
+            </Text>
+            <Text style={{ fontSize: 13, fontWeight: "500", color: "#64748b", marginTop: 2 }}>
+              Upload a portrait, frame it cleanly, and generate print sheets
+            </Text>
           </View>
-          <Ionicons name="chevron-forward" size={16} color="#2563eb" />
-        </Pressable>
+
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => router.push("/passport/faceGuide")}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              backgroundColor: "#ffffff",
+              borderWidth: 1,
+              borderColor: "#e2e8f0",
+              paddingHorizontal: 10,
+              paddingVertical: 7,
+              borderRadius: 12,
+            }}
+          >
+            <Ionicons name="help-circle-outline" size={16} color="#475569" />
+            <Text style={{ fontSize: 11.5, fontWeight: "600", color: "#334155", marginLeft: 4 }}>
+              Specs
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
-      {/* Dual Option Photo Picker: Camera & Gallery */}
-      <ImagePickerCard
-        imageUri={imageUri}
-        onPickCamera={pickFromCamera}
-        onPickGallery={pickFromGallery}
-        onClearImage={() => setImageUri(undefined)}
-      />
+      {/* Immediate Upload -> Live Adjustment Studio */}
+      {imageUri ? (
+        <>
+          <EditorCanvas
+            imageUri={imageUri}
+            naturalSize={naturalSize}
+            backgroundColor={backgroundColor}
+            passportSize={selectedSize}
+            transform={transform}
+            onTransformChange={setTransform}
+            onRemoveBackground={handleAiRemoveBg}
+            isRemovingBg={isRemovingBg}
+            onImageLoad={handleImageLoadFallback}
+            onRotatePress={handleRotate}
+            onReplaceGallery={pickFromGallery}
+            onReplaceCamera={pickFromCamera}
+            onClearImage={handleClearImage}
+            onGestureActiveChange={setIsCanvasDragging}
+          />
+
+          <RangeSlider
+            label="Zoom Level"
+            subtitle="Zoom out to fit or zoom in to align face"
+            icon="search-outline"
+            value={Number(transform.scale.toFixed(2))}
+            min={MIN_PASSPORT_ZOOM}
+            max={MAX_PASSPORT_ZOOM}
+            step={0.05}
+            unit="x"
+            onChange={(val) =>
+              setTransform((prev) => ({
+                ...prev,
+                scale: val,
+              }))
+            }
+          />
+
+          <BackgroundSelector
+            selectedColor={backgroundColor}
+            onChangeColor={setBackgroundColor}
+          />
+        </>
+      ) : (
+        <ImagePickerCard
+          imageUri={imageUri}
+          onPickCamera={pickFromCamera}
+          onPickGallery={pickFromGallery}
+          onClearImage={handleClearImage}
+        />
+      )}
 
       {/* Passport Size Selector */}
       <PhotoSizeSelector
@@ -158,18 +374,30 @@ export default function PassportScreen() {
       {/* Copies Selector */}
       <CopiesSelector copies={copies} onChange={setCopies} />
 
-      {/* Action Button at Bottom of Options */}
-      <View className="mx-5 mt-6 mb-3 bg-blue-600 flex-row py-4 px-4 justify-center items-center rounded-3xl">
-        <Ionicons name={imageUri ? "arrow-forward" : "images-outline"} size={20} color="white" />
+      {/* Primary SaaS Action Button */}
+      <View style={{ marginHorizontal: 16, marginTop: 22 }}>
         <ActionButton
-          title={imageUri ? "Continue to Adjust Position" : "Upload Photo to Continue"}
-          onPress={imageUri ? openEditor : pickFromGallery}
-          disabled={false}
-          // icon={}
+          title={
+            isPreparingImage
+              ? "Preparing Photo..."
+              : isPreparingNext
+              ? "Cropping Photo..."
+              : imageUri
+              ? "Continue to Print Sheet →"
+              : "Upload Photo to Continue"
+          }
+          variant={imageUri ? "primary" : "dark"}
+          loading={isPreparingNext || isPreparingImage}
+          onPress={imageUri ? continueToPrintSheet : pickFromGallery}
+          icon={
+            <Ionicons
+              name={imageUri ? "arrow-forward-circle-outline" : "images-outline"}
+              size={20}
+              color="#ffffff"
+            />
+          }
         />
       </View>
-
-      <View className="h-10" />
     </ScrollView>
   );
 }

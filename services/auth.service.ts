@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { API_ENDPOINTS, buildApiUrl } from "@/config/api.config";
 import { apiClient, ApiResponse } from "@/utils/apiClient";
+import { clearLocalUnlockedResumes } from "@/utils/resumeStorage";
 
 export interface User {
   id: string;
@@ -79,6 +80,7 @@ export const authService = {
     await removeItem(REFRESH_TOKEN_KEY);
     await removeItem(USER_KEY);
     await removeItem(HISTORY_KEY);
+    await clearLocalUnlockedResumes();
   },
 
   async getUser(): Promise<User | null> {

@@ -109,6 +109,7 @@ export const API_ENDPOINTS = {
     PAYMENT_STATUS: (id?: string) =>
       id ? `/api/resumes/payment/status?resumeId=${id}` : "/api/resumes/payment/status",
     PAYMENT_ORDER: "/api/resumes/payment/order",
+    PAYMENT_ORDER_STATUS: (orderId: string) => `/api/resumes/payment/order/${encodeURIComponent(orderId)}/status`,
     PAYMENT_VERIFY: "/api/resumes/payment/verify",
     CONSUME_CREDIT: "/api/resumes/consume-credit",
   },

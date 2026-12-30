@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,8 @@ import {
   TouchableOpacity,
   Switch,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardState } from '@/hooks/useKeyboardState';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ProgressBar } from '@/components/resume/ProgressBar';
@@ -24,6 +25,9 @@ const MARITAL_OPTIONS = ['Unmarried', 'Married', 'Other'];
 
 export default function ResumePersonalScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
+  const { keyboardVisible, keyboardHeight } = useKeyboardState();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { resume, updatePersonal } = useResume(id);
 
@@ -200,8 +204,18 @@ export default function ResumePersonalScreen() {
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 8 : 0}
       >
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={[
+            styles.scrollContent,
+            keyboardVisible && { paddingBottom: Math.max(keyboardHeight * 0.25, 96) },
+          ]}
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
           {/* Main Contact Section */}
           <Text style={styles.sectionHeader}>Contact Information</Text>
 
@@ -403,6 +417,7 @@ export default function ResumePersonalScreen() {
             placeholder="e.g. English, Hindi, Punjabi"
             value={languages}
             onChangeText={setLanguages}
+            onFocus={() => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 140)}
             optional
             icon={<Ionicons name="language-outline" size={18} color={Colors.textSecondary} />}
           />

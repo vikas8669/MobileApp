@@ -18,7 +18,8 @@ export async function generatePrintPdf(
         images,
         type: copies,
         gapMm,
-      }
+      },
+      { timeoutMs: 60000 }
     );
 
   if (response.success && response.downloadUrl) {

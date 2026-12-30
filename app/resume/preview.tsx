@@ -7,68 +7,80 @@ import {
   TouchableOpacity,
   Alert,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardState } from '@/hooks/useKeyboardState';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useResume } from '@/hooks/useResume';
 import { RESUME_TEMPLATES, getTemplateMeta } from '@/constants/templates';
 import { ResumeTemplateId } from '@/types/resume';
 import { Colors } from '@/constants/theme';
-import { shareResumePdf, downloadResumePdf } from '@/utils/resumePdf';
+import { downloadResumePdf } from '@/utils/resumePdf';
 import { authService } from '@/services/auth.service';
-import { resumeApiService, ResumePaymentStatus } from '@/services/resume.service';
-import { markResumeUnlockedLocally, isResumeUnlockedLocally } from '@/utils/resumeStorage';
+import { resumeApiService } from '@/services/resume.service';
+import { markResumeUnlockedLocally, isResumeUnlockedLocally, saveDraftResume, saveResume } from '@/utils/resumeStorage';
 import { MasterResumePreview } from '@/components/resume/TemplateRenderers';
 import { ResumeSectionEditor } from '@/components/resume/ResumeSectionEditor';
 
 export default function ResumePreviewScreen() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id?: string }>();
-  const { resume, updateResume, setTemplate, saveStatus } = useResume(id);
+  const insets = useSafeAreaInsets();
+  const { keyboardVisible, keyboardHeight } = useKeyboardState();
+  const { id, mode, templateId } = useLocalSearchParams<{
+    id?: string;
+    mode?: string;
+    templateId?: ResumeTemplateId;
+  }>();
+  const { resume, updateResume, setTemplate, saveStatus } = useResume(id, templateId);
   const [downloading, setDownloading] = useState(false);
-  const [viewMode, setViewMode] = useState<'preview' | 'editor'>('preview');
+  const [viewMode, setViewMode] = useState<'preview' | 'editor'>(
+    mode === 'editor' ? 'editor' : 'preview'
+  );
 
   // Dynamic Payment & Price Status
-  const [paymentStatus, setPaymentStatus] = useState<ResumePaymentStatus | null>(null);
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [credits, setCredits] = useState(0);
   const [starterPrice, setStarterPrice] = useState<number | null>(null);
 
+  React.useEffect(() => {
+    if (mode === 'editor' || mode === 'preview') {
+      setViewMode(mode);
+    }
+  }, [mode]);
+
   const loadStatus = useCallback(async () => {
     try {
       const targetId = resume._id || resume.id;
-      const isLocal =
-        (await isResumeUnlockedLocally(targetId)) ||
-        (resume._id ? await isResumeUnlockedLocally(resume._id) : false) ||
-        (resume.id ? await isResumeUnlockedLocally(resume.id) : false);
+      const [isAuth, isLocal, res] = await Promise.all([
+        authService.isAuthenticated(),
+        Promise.all([
+          isResumeUnlockedLocally(targetId),
+          resume._id ? isResumeUnlockedLocally(resume._id) : Promise.resolve(false),
+          resume.id ? isResumeUnlockedLocally(resume.id) : Promise.resolve(false),
+        ]).then((flags) => flags.some(Boolean)),
+        resumeApiService.getPaymentStatus(targetId),
+      ]);
 
-      if (isLocal) {
-        setIsUnlocked(true);
-      }
-
-      const res = await resumeApiService.getPaymentStatus(targetId);
       const statusData = res.data || (res as any);
       if (res.success && statusData) {
-        setPaymentStatus(statusData);
-        const unlocked =
-          statusData.isPaid ||
-          statusData.hasPaid ||
-          statusData.isUnlocked ||
-          statusData.isFreeAdmin ||
-          statusData.isAdmin ||
-          statusData.isCurrentResumeUnlocked ||
-          (statusData.credits || 0) > 0 ||
-          (statusData.unlockedResumeIds || []).includes(targetId) ||
-          (resume._id && (statusData.unlockedResumeIds || []).includes(resume._id)) ||
-          isLocal;
+        const serverUnlocked = Boolean(
+          isAuth &&
+            (statusData.isFreeAdmin ||
+              statusData.isAdmin ||
+              statusData.isCurrentResumeUnlocked ||
+              (statusData.unlockedResumeIds || []).includes(targetId) ||
+              (resume._id && (statusData.unlockedResumeIds || []).includes(resume._id)))
+        );
 
-        setIsUnlocked(!!unlocked);
-        if (unlocked) {
+        setIsUnlocked(serverUnlocked);
+        if (serverUnlocked) {
           await markResumeUnlockedLocally(targetId);
           if (resume._id) await markResumeUnlockedLocally(resume._id);
         }
-        setCredits(statusData.credits || 0);
+        setCredits(isAuth ? statusData.credits || 0 : 0);
 
         if (Array.isArray(statusData.plans) && statusData.plans.length > 0) {
           const prices = statusData.plans
@@ -78,6 +90,9 @@ export default function ResumePreviewScreen() {
             setStarterPrice(Math.min(...prices));
           }
         }
+      } else if (isAuth && isLocal) {
+        // Offline fallback only when authenticated
+        setIsUnlocked(true);
       }
     } catch {
       // Offline fallback
@@ -98,7 +113,6 @@ export default function ResumePreviewScreen() {
     const currentId = resume._id || resume.id;
 
     if (!isAuth) {
-      // If not logged in, redirect user directly to download page where sign in and download options are presented
       router.push({
         pathname: '/resume/export' as any,
         params: { id: currentId },
@@ -109,13 +123,27 @@ export default function ResumePreviewScreen() {
     try {
       setDownloading(true);
 
-      // Ensure resume is saved to backend if it's currently only in local draft
+      // 2. Ensure latest resume version is persisted on backend so Mongo _id & version match web
       let effectiveId = resume._id;
-      if (!effectiveId || effectiveId.startsWith('draft_') || effectiveId.startsWith('resume_')) {
+      let effectiveResume = resume;
+      if (
+        !effectiveId ||
+        effectiveId.startsWith('draft_') ||
+        effectiveId.startsWith('resume_') ||
+        resume.isUnsynced
+      ) {
         try {
           const saveRes = await resumeApiService.saveResume(resume);
           if (saveRes.success && saveRes.data?._id) {
             effectiveId = saveRes.data._id;
+            effectiveResume = {
+              ...resume,
+              _id: effectiveId,
+              revision: saveRes.data.revision || resume.revision,
+              isUnsynced: false,
+            };
+            await saveDraftResume(effectiveResume);
+            await saveResume(effectiveResume);
           }
         } catch (saveErr) {
           console.warn('Backend sync prior to preview download:', saveErr);
@@ -123,20 +151,12 @@ export default function ResumePreviewScreen() {
       }
 
       const targetId = effectiveId || resume.id;
-
-      // Check device local unlock storage first
       const isLocal =
         (await isResumeUnlockedLocally(targetId)) ||
-        (resume._id ? await isResumeUnlockedLocally(resume._id) : false) ||
+        (effectiveId ? await isResumeUnlockedLocally(effectiveId) : false) ||
         (resume.id ? await isResumeUnlockedLocally(resume.id) : false);
 
-      if (isLocal) {
-        setIsUnlocked(true);
-        // Automatically ask file location to save the resume
-        await downloadResumePdf(resume);
-        return;
-      }
-
+      // 3. Always query authoritative backend status when online (matches web PrintPix)
       const statusRes = await resumeApiService.getPaymentStatus(targetId);
       const statusData = statusRes.data || (statusRes as any);
 
@@ -157,6 +177,12 @@ export default function ResumePreviewScreen() {
           return;
         }
 
+        if (isLocal) {
+          setIsUnlocked(true);
+          await downloadResumePdf(effectiveResume);
+          return;
+        }
+
         Alert.alert(
           'Notice',
           statusRes.message || 'Unable to verify resume status. Please check your internet connection.'
@@ -164,34 +190,56 @@ export default function ResumePreviewScreen() {
         return;
       }
 
-      const isUnlockedFinal =
-        statusData?.isPaid ||
-        statusData?.hasPaid ||
-        statusData?.isUnlocked ||
+      const isServerUnlocked = Boolean(
         statusData?.isFreeAdmin ||
-        statusData?.isAdmin ||
-        statusData?.isCurrentResumeUnlocked ||
-        (statusData?.credits || 0) > 0 ||
-        (statusData?.unlockedResumeIds || []).includes(targetId) ||
-        (resume._id && (statusData?.unlockedResumeIds || []).includes(resume._id));
+          statusData?.isAdmin ||
+          statusData?.isCurrentResumeUnlocked ||
+          (statusData?.unlockedResumeIds || []).includes(targetId) ||
+          (effectiveId && (statusData?.unlockedResumeIds || []).includes(effectiveId))
+      );
 
-      if (isUnlockedFinal) {
-        if ((statusData?.credits || 0) > 0 && !statusData?.isCurrentResumeUnlocked) {
-          await resumeApiService.consumeCredit(targetId).catch(() => {});
-        }
+      if (isServerUnlocked) {
         setIsUnlocked(true);
         await markResumeUnlockedLocally(targetId);
-        if (resume._id) await markResumeUnlockedLocally(resume._id);
-        // Direct PDF export asking file location
-        await downloadResumePdf(resume);
+        if (effectiveId) await markResumeUnlockedLocally(effectiveId);
+        await downloadResumePdf(effectiveResume);
         return;
-      } else {
-        // Move to download / payment screen
-        router.push({
-          pathname: '/resume/export' as any,
-          params: { id: targetId },
-        });
       }
+
+      if ((statusData?.credits || 0) > 0) {
+        const consumeRes = await resumeApiService.consumeCredit(targetId);
+        if (!consumeRes.success) {
+          if (
+            consumeRes.message?.includes('Unauthorized') ||
+            consumeRes.message?.includes('token') ||
+            consumeRes.message?.includes('Authentication')
+          ) {
+            Alert.alert('Session Expired', 'Please sign in again to apply your credit.', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Sign In', onPress: () => router.push('/login' as any) },
+            ]);
+            return;
+          }
+          Alert.alert(
+            'Credit Error',
+            consumeRes.message || 'Could not apply your download credit. Please try again.'
+          );
+          return;
+        }
+
+        setCredits(Math.max(0, (statusData?.credits || 1) - 1));
+        setIsUnlocked(true);
+        await markResumeUnlockedLocally(targetId);
+        if (effectiveId) await markResumeUnlockedLocally(effectiveId);
+        await downloadResumePdf(effectiveResume);
+        return;
+      }
+
+      // 4. Not unlocked and 0 credits -> open Export / Payment Packs screen
+      router.push({
+        pathname: '/resume/export' as any,
+        params: { id: targetId },
+      });
     } catch (e: any) {
       Alert.alert('Download Error', e?.message || 'Failed to prepare resume download.');
     } finally {
@@ -280,119 +328,140 @@ export default function ResumePreviewScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Horizontal Template Selector Bar */}
-      <View style={styles.templateBar}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.templateScroll}
-        >
-          {RESUME_TEMPLATES.map((tpl) => {
-            const isSelected = (resume.templateId || 'classic_ats') === tpl.id;
-            return (
-              <TouchableOpacity
-                key={tpl.id}
-                style={[styles.templateChip, isSelected && styles.templateChipSelected]}
-                onPress={() => setTemplate(tpl.id as ResumeTemplateId)}
-              >
-                {isSelected ? (
-                  <Ionicons name="checkmark-circle" size={15} color="#2563eb" style={{ marginRight: 4 }} />
-                ) : (
-                  <Ionicons name="document-text-outline" size={14} color="#64748b" style={{ marginRight: 4 }} />
-                )}
-                <Text style={[styles.templateChipText, isSelected && styles.templateChipTextSelected]}>
-                  {tpl.name}
-                </Text>
-                {tpl.badge ? (
-                  <View style={[styles.tplBadge, isSelected && styles.tplBadgeSelected]}>
-                    <Text style={[styles.tplBadgeText, isSelected && styles.tplBadgeTextSelected]}>
-                      {tpl.badge}
-                    </Text>
-                  </View>
-                ) : null}
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
+      {/* Horizontal Template Selector Bar (Preview Mode) */}
+      {viewMode === 'preview' ? (
+        <View style={styles.templateBar}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.templateScroll}
+          >
+            {RESUME_TEMPLATES.map((tpl) => {
+              const isSelected = (resume.templateId || 'classic_ats') === tpl.id;
+              return (
+                <TouchableOpacity
+                  key={tpl.id}
+                  style={[styles.templateChip, isSelected && styles.templateChipSelected]}
+                  onPress={() => setTemplate(tpl.id as ResumeTemplateId)}
+                >
+                  {isSelected ? (
+                    <Ionicons name="checkmark-circle" size={15} color="#2563eb" style={{ marginRight: 4 }} />
+                  ) : (
+                    <Ionicons name="document-text-outline" size={14} color="#64748b" style={{ marginRight: 4 }} />
+                  )}
+                  <Text style={[styles.templateChipText, isSelected && styles.templateChipTextSelected]}>
+                    {tpl.name}
+                  </Text>
+                  {tpl.badge ? (
+                    <View style={[styles.tplBadge, isSelected && styles.tplBadgeSelected]}>
+                      <Text style={[styles.tplBadgeText, isSelected && styles.tplBadgeTextSelected]}>
+                        {tpl.badge}
+                      </Text>
+                    </View>
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
 
       {/* Main Body */}
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 8 : 0}
       >
-        {viewMode === 'preview' ? (
-          <>
-            {/* Template Info Card */}
-            <View style={styles.templateInfoCard}>
-              <Ionicons name="sparkles" size={16} color={Colors.primary} />
-              <Text style={styles.templateInfoText} numberOfLines={1}>
-                Active: <Text style={{ fontWeight: '700' }}>{currentTemplate.name}</Text> • {currentTemplate.tag}
-              </Text>
-            </View>
-
-            {/* Master Template Preview Engine */}
-            <MasterResumePreview data={resume} />
-          </>
-        ) : (
-          /* Real-Time Tabbed Section Editor */
-          <ResumeSectionEditor data={resume} onChange={updateResume} />
-        )}
-      </ScrollView>
-
-      {/* Bottom Sticky Action Bar */}
-      <View style={styles.bottomBar}>
-        {viewMode === 'preview' ? (
-          <TouchableOpacity
-            style={styles.bottomEditBtn}
-            onPress={() => setViewMode('editor')}
-          >
-            <Ionicons name="create-outline" size={18} color="#2563eb" />
-            <Text style={styles.bottomEditBtnText}>Edit Details</Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={styles.bottomEditBtn}
-            onPress={() => setViewMode('preview')}
-          >
-            <Ionicons name="eye-outline" size={18} color="#2563eb" />
-            <Text style={styles.bottomEditBtnText}>View Preview</Text>
-          </TouchableOpacity>
-        )}
-
-        <TouchableOpacity
-          style={styles.bottomDownloadBtn}
-          onPress={handleDownload}
-          disabled={downloading}
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            viewMode === 'editor' && styles.editorScrollContent,
+            keyboardVisible && { paddingBottom: Math.max(keyboardHeight * 0.25, 36) },
+          ]}
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
         >
-          {downloading ? (
-            <ActivityIndicator size="small" color="#ffffff" />
-          ) : (
+          {viewMode === 'preview' ? (
             <>
-              <Ionicons
-                name={
-                  isUnlocked
-                    ? 'checkmark-circle-outline'
-                    : credits > 0
-                    ? 'wallet-outline'
-                    : 'download-outline'
-                }
-                size={18}
-                color="#ffffff"
-              />
-              <Text style={styles.bottomDownloadBtnText}>
-                {isUnlocked
-                  ? 'Download PDF (Free)'
-                  : credits > 0
-                  ? `Download PDF (${credits} Cr)`
-                  : starterPrice !== null
-                  ? `Download PDF • ₹${starterPrice}`
-                  : 'Download PDF'}
-              </Text>
+              {/* Template Info Card */}
+              <View style={styles.templateInfoCard}>
+                <Ionicons name="sparkles" size={16} color={Colors.primary} />
+                <Text style={styles.templateInfoText} numberOfLines={1}>
+                  Active: <Text style={{ fontWeight: '700' }}>{currentTemplate.name}</Text> • {currentTemplate.tag}
+                </Text>
+              </View>
+
+              {/* Master Template Preview Engine */}
+              <MasterResumePreview data={resume} />
             </>
+          ) : (
+            /* Real-Time Tabbed Section Editor */
+            <ResumeSectionEditor
+              data={resume}
+              onChange={updateResume}
+              onDoneEditing={() => setViewMode('preview')}
+            />
           )}
-        </TouchableOpacity>
-      </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      {/* Bottom Sticky Action Bar (hidden while typing so fields stay clear) */}
+      {!keyboardVisible ? (
+        <View style={styles.bottomBar}>
+          {viewMode === 'preview' ? (
+            <TouchableOpacity
+              style={styles.bottomEditBtn}
+              onPress={() => setViewMode('editor')}
+            >
+              <Ionicons name="create-outline" size={18} color="#2563eb" />
+              <Text style={styles.bottomEditBtnText}>Edit Details</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={styles.bottomEditBtn}
+              onPress={() => setViewMode('preview')}
+            >
+              <Ionicons name="eye-outline" size={18} color="#2563eb" />
+              <Text style={styles.bottomEditBtnText}>View Preview</Text>
+            </TouchableOpacity>
+          )}
+
+          <TouchableOpacity
+            style={styles.bottomDownloadBtn}
+            onPress={handleDownload}
+            disabled={downloading}
+          >
+            {downloading ? (
+              <ActivityIndicator size="small" color="#ffffff" />
+            ) : (
+              <>
+                <Ionicons
+                  name={
+                    isUnlocked
+                      ? 'checkmark-circle-outline'
+                      : credits > 0
+                      ? 'wallet-outline'
+                      : 'download-outline'
+                  }
+                  size={18}
+                  color="#ffffff"
+                />
+                <Text style={styles.bottomDownloadBtnText}>
+                  {isUnlocked
+                    ? 'Download PDF (Free)'
+                    : credits > 0
+                    ? `Download PDF (${credits} Cr)`
+                    : starterPrice !== null
+                    ? `Download PDF • ₹${starterPrice}`
+                    : 'Download PDF'}
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -542,6 +611,11 @@ const styles = StyleSheet.create({
 
   scrollContent: {
     padding: 16,
+    paddingBottom: 90,
+  },
+  editorScrollContent: {
+    paddingHorizontal: 0,
+    paddingTop: 6,
     paddingBottom: 90,
   },
   templateInfoCard: {

@@ -1,5 +1,6 @@
 import React, { memo, useCallback } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 
 interface Props {
@@ -13,7 +14,7 @@ interface Props {
 const StarRating = memo(function StarRating({
   rating,
   maxStars = 5,
-  size = 22,
+  size = 20,
   interactive = false,
   onChange,
 }: Props) {
@@ -27,7 +28,7 @@ const StarRating = memo(function StarRating({
   );
 
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: interactive ? 6 : 3 }}>
       {Array.from({ length: maxStars }).map((_, i) => {
         const filled = i < Math.round(rating);
         return (
@@ -37,9 +38,11 @@ const StarRating = memo(function StarRating({
             disabled={!interactive}
             hitSlop={interactive ? 6 : 0}
           >
-            <Text style={{ fontSize: size, color: filled ? "#111111" : "#d1d5db" }}>
-              {filled ? "★" : "☆"}
-            </Text>
+            <Ionicons
+              name={filled ? "star" : "star-outline"}
+              size={size}
+              color={filled ? "#f59e0b" : "#cbd5e1"}
+            />
           </Pressable>
         );
       })}

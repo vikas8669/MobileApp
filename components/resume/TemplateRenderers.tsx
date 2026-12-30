@@ -1,13 +1,20 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { ResumeData, ResumeTemplateId } from '@/types/resume';
+import { View, Text, StyleSheet, TextStyle, Alert } from 'react-native';
+import * as Linking from 'expo-linking';
+import { ResumeData } from '@/types/resume';
+import {
+  ResumeContactPart,
+  buildHeaderContactParts,
+  getLinkDisplayLabel,
+  normalizeExternalUrl,
+} from '@/utils/resumeLinks';
 import { FormattedText } from './FormattedText';
 
 interface TemplateRendererProps {
   data: ResumeData;
 }
 
-const DEFAULT_SECTION_ORDER = [
+export const DEFAULT_SECTION_ORDER = [
   'summary',
   'skills',
   'experience',
@@ -15,38 +22,121 @@ const DEFAULT_SECTION_ORDER = [
   'education',
   'certifications',
   'achievements',
-  'volunteer',
 ];
 
+function getSectionOrder(sectionOrder?: string[]): string[] {
+  return sectionOrder && sectionOrder.length > 0 ? sectionOrder : DEFAULT_SECTION_ORDER;
+}
+
+async function openResumeLink(rawUrl?: string): Promise<void> {
+  const url = normalizeExternalUrl(rawUrl);
+  if (!url) return;
+  try {
+    await Linking.openURL(url);
+  } catch {
+    Alert.alert('Unable to Open Link', `Could not open ${url}`);
+  }
+}
+
+const InlineContactLine: React.FC<{
+  parts: ResumeContactPart[];
+  separator: string;
+  style?: TextStyle | TextStyle[];
+  linkStyle?: TextStyle;
+}> = ({ parts, separator, style, linkStyle }) => {
+  if (parts.length === 0) return null;
+  return (
+    <Text style={style}>
+      {parts.map((part, idx) => (
+        <React.Fragment key={`${part.label}_${idx}`}>
+          {idx > 0 ? separator : null}
+          {part.kind === 'link' && part.url ? (
+            <Text
+              onPress={() => openResumeLink(part.url)}
+              style={[styles.inlineLink, linkStyle]}
+            >
+              {part.label}
+            </Text>
+          ) : (
+            part.label
+          )}
+        </React.Fragment>
+      ))}
+    </Text>
+  );
+};
+
+const ProjectLinkBadge: React.FC<{
+  url?: string;
+  style?: TextStyle | TextStyle[];
+}> = ({ url, style }) => {
+  const normalized = normalizeExternalUrl(url);
+  if (!normalized) return null;
+  const label = getLinkDisplayLabel(normalized, undefined, 'View Project');
+  return (
+    <Text onPress={() => openResumeLink(normalized)} style={[style, styles.linkSubText]}>
+      {label}
+    </Text>
+  );
+};
+
 /**
- * Bullet item renderer with bullet symbol and formatted text
+ * Bullet item renderer with bullet symbol, formatted text, and optional inline clickable link
  */
 const BulletItem: React.FC<{
   text: string;
+  bulletSymbol?: string;
   bulletColor?: string;
   textColor?: string;
   fontSize?: number;
-}> = ({ text, bulletColor = '#000000', textColor = '#111827', fontSize = 11.5 }) => {
-  // Strip any existing bullet mark from text
-  const clean = text.replace(/^(?:[•·-]\s*|\*(?!\*)\s*)/, '');
+  linkUrl?: string;
+  linkLabel?: string;
+}> = ({
+  text,
+  bulletSymbol = '•',
+  bulletColor = '#000000',
+  textColor = '#111827',
+  fontSize = 11,
+  linkUrl,
+  linkLabel = 'Certificate',
+}) => {
+  if (!text || !text.trim()) return null;
+  const clean = text.replace(/^(?:[•·▸—-]\s*|\*(?!\*)\s*)/, '');
+  const normalizedLink = normalizeExternalUrl(linkUrl);
+
   return (
     <View style={styles.bulletRow}>
-      <Text style={[styles.bulletSymbol, { color: bulletColor, fontSize: fontSize + 1 }]}>•</Text>
+      <Text style={[styles.bulletSymbol, { color: bulletColor, fontSize: fontSize + 1 }]}>
+        {bulletSymbol}
+      </Text>
       <View style={{ flex: 1 }}>
-        <FormattedText text={clean} style={{ fontSize, color: textColor, lineHeight: fontSize * 1.4 }} />
+        <Text style={{ fontSize, color: textColor, lineHeight: fontSize * 1.45 }}>
+          <FormattedText text={clean} />
+          {normalizedLink ? (
+            <>
+              {'  '}
+              <Text
+                onPress={() => openResumeLink(normalizedLink)}
+                style={styles.inlineLink}
+              >
+                {getLinkDisplayLabel(normalizedLink, linkLabel, 'Certificate')}
+              </Text>
+            </>
+          ) : null}
+        </Text>
       </View>
     </View>
   );
 };
 
 /* =====================================================================
-   TEMPLATE 1: CLASSIC ATS / LATEX SCHOLAR (Exact Web UI Match!)
+   TEMPLATE 1: CLASSIC ATS / LATEX SCHOLAR
    ===================================================================== */
 export const ClassicAtsTemplate: React.FC<TemplateRendererProps> = ({ data }) => {
   const {
     personal,
     visibility = {},
-    sectionOrder = DEFAULT_SECTION_ORDER,
+    sectionOrder,
     education = [],
     experience = [],
     projects = [],
@@ -54,9 +144,11 @@ export const ClassicAtsTemplate: React.FC<TemplateRendererProps> = ({ data }) =>
     achievements = [],
     skills = [],
     skillGroups = [],
+    customSections = [],
   } = data;
 
-  const order = sectionOrder.length > 0 ? sectionOrder : DEFAULT_SECTION_ORDER;
+  const order = getSectionOrder(sectionOrder);
+  const contactParts = buildHeaderContactParts(data, true);
 
   const renderSectionHeader = (title: string) => (
     <View style={styles.atsHeaderContainer}>
@@ -65,23 +157,13 @@ export const ClassicAtsTemplate: React.FC<TemplateRendererProps> = ({ data }) =>
     </View>
   );
 
-  const contactItems = [
-    personal.phone ? `Mob: ${personal.phone}` : '',
-    personal.email || '',
-    personal.address || '',
-    ...(personal.customLinks || []).map((l) => l.label ? `${l.label}: ${l.url}` : l.url),
-  ].filter(Boolean);
-
   const renderSection = (secKey: string) => {
     switch (secKey) {
       case 'summary':
         return visibility.showObjective !== false && personal.objective ? (
           <View key="summary" style={styles.atsSection}>
             {renderSectionHeader('Professional Summary')}
-            <FormattedText
-              text={personal.objective}
-              style={styles.atsBodyText}
-            />
+            <FormattedText text={personal.objective} style={styles.atsBodyText} />
           </View>
         ) : null;
 
@@ -115,10 +197,12 @@ export const ClassicAtsTemplate: React.FC<TemplateRendererProps> = ({ data }) =>
                   <Text style={styles.atsCompanyName}>{exp.company || 'Company'}</Text>
                   <Text style={styles.atsDuration}>{exp.duration || ''}</Text>
                 </View>
-                <Text style={styles.atsRoleText}>
-                  {exp.role || ''}
-                  {exp.location ? ` – ${exp.location}` : ''}
-                </Text>
+                {(exp.role || exp.location) ? (
+                  <Text style={styles.atsRoleText}>
+                    {exp.role || ''}
+                    {exp.location ? ` – ${exp.location}` : ''}
+                  </Text>
+                ) : null}
                 {exp.points && exp.points.length > 0 ? (
                   exp.points.map((pt, idx) => (
                     <BulletItem key={idx} text={pt} fontSize={11} textColor="#1f2937" />
@@ -146,11 +230,12 @@ export const ClassicAtsTemplate: React.FC<TemplateRendererProps> = ({ data }) =>
                   </View>
                   {proj.duration ? <Text style={styles.atsDuration}>{proj.duration}</Text> : null}
                 </View>
-                {proj.points && proj.points.length > 0 ? (
-                  proj.points.map((pt, idx) => (
-                    <BulletItem key={idx} text={pt} fontSize={11} textColor="#1f2937" />
-                  ))
-                ) : null}
+                <ProjectLinkBadge url={proj.link} />
+                {proj.points && proj.points.length > 0
+                  ? proj.points.map((pt, idx) => (
+                      <BulletItem key={idx} text={pt} fontSize={11} textColor="#1f2937" />
+                    ))
+                  : null}
               </View>
             ))}
           </View>
@@ -186,6 +271,8 @@ export const ClassicAtsTemplate: React.FC<TemplateRendererProps> = ({ data }) =>
                 key={c.id}
                 text={`**${c.name}**${c.issuer ? ` – ${c.issuer}` : ''}${c.date ? ` (${c.date})` : ''}`}
                 fontSize={11}
+                linkUrl={c.link}
+                linkLabel="Certificate"
               />
             ))}
           </View>
@@ -208,15 +295,26 @@ export const ClassicAtsTemplate: React.FC<TemplateRendererProps> = ({ data }) =>
 
   return (
     <View style={styles.paperSheet}>
-      {/* Centered LaTeX Candidate Header */}
       <View style={styles.atsHeader}>
         <Text style={styles.atsName}>{personal.fullName || 'Candidate Name'}</Text>
         {data.jobTitle ? <Text style={styles.atsJobTitle}>{data.jobTitle}</Text> : null}
-        <Text style={styles.atsContactLine}>{contactItems.join('  |  ')}</Text>
+        <InlineContactLine
+          parts={contactParts}
+          separator="  |  "
+          style={styles.atsContactLine}
+        />
       </View>
 
-      {/* Ordered Sections */}
       {order.map((key) => renderSection(key))}
+
+      {customSections.map((sec) =>
+        sec.title || sec.content ? (
+          <View key={sec.id} style={styles.atsSection}>
+            {renderSectionHeader(sec.title || 'Additional Information')}
+            <FormattedText text={sec.content} style={styles.atsBodyText} />
+          </View>
+        ) : null
+      )}
     </View>
   );
 };
@@ -228,11 +326,18 @@ export const TraditionalTemplate: React.FC<TemplateRendererProps> = ({ data }) =
   const {
     personal,
     visibility = {},
+    sectionOrder,
     education = [],
     experience = [],
     projects = [],
+    certifications = [],
+    achievements = [],
     skills = [],
+    skillGroups = [],
+    customSections = [],
   } = data;
+
+  const order = getSectionOrder(sectionOrder);
 
   const renderSectionHeader = (title: string) => (
     <View style={styles.tradHeaderContainer}>
@@ -241,9 +346,157 @@ export const TraditionalTemplate: React.FC<TemplateRendererProps> = ({ data }) =
     </View>
   );
 
+  const bioRows =
+    visibility.showPersonalSection !== false
+      ? [
+          visibility.showFatherName !== false
+            ? { label: "Father's Name", value: personal.fatherName }
+            : { label: '', value: '' },
+          { label: 'Date of Birth', value: personal.dob },
+          { label: 'Gender', value: personal.gender },
+          { label: 'Nationality', value: personal.nationality },
+          { label: 'Marital Status', value: personal.maritalStatus },
+          { label: 'Languages Known', value: personal.languages },
+        ].filter((row) => row.label && row.value)
+      : [];
+
+  const renderSection = (secKey: string) => {
+    switch (secKey) {
+      case 'summary':
+        return visibility.showObjective !== false && personal.objective ? (
+          <View key="summary" style={styles.tradSection}>
+            {renderSectionHeader('CAREER OBJECTIVE')}
+            <FormattedText text={personal.objective} style={styles.tradBodyText} />
+          </View>
+        ) : null;
+
+      case 'education':
+        return visibility.showEducation !== false && education.length > 0 ? (
+          <View key="education" style={styles.tradSection}>
+            {renderSectionHeader('ACADEMIC QUALIFICATION')}
+            <View style={styles.table}>
+              <View style={[styles.tableRow, styles.tableHeaderRow]}>
+                <Text style={[styles.tableCellHeader, { width: 34, textAlign: 'center' }]}>#</Text>
+                <Text style={[styles.tableCellHeader, { flex: 1.4 }]}>Qualification</Text>
+                <Text style={[styles.tableCellHeader, { flex: 1.8 }]}>Board / University</Text>
+                <Text style={[styles.tableCellHeader, { width: 44, textAlign: 'center' }]}>Year</Text>
+                <Text style={[styles.tableCellHeader, { width: 52, textAlign: 'center' }]}>% / CGPA</Text>
+              </View>
+              {education.map((item, idx) => (
+                <View key={item.id || idx} style={styles.tableRow}>
+                  <Text style={[styles.tableCell, { width: 34, textAlign: 'center' }]}>{idx + 1}</Text>
+                  <Text style={[styles.tableCell, { flex: 1.4, fontWeight: '600' }]}>
+                    {item.qualification}
+                  </Text>
+                  <Text style={[styles.tableCell, { flex: 1.8 }]}>{item.board}</Text>
+                  <Text style={[styles.tableCell, { width: 44, textAlign: 'center' }]}>{item.year}</Text>
+                  <Text style={[styles.tableCell, { width: 52, textAlign: 'center' }]}>
+                    {item.percentage}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null;
+
+      case 'experience':
+        return visibility.showExperience !== false && experience.length > 0 ? (
+          <View key="experience" style={styles.tradSection}>
+            {renderSectionHeader('WORK EXPERIENCE')}
+            {experience.map((exp) => (
+              <View key={exp.id} style={{ marginBottom: 8 }}>
+                <View style={styles.itemHeaderRow}>
+                  <Text style={styles.tradItemTitle}>{exp.company || exp.role}</Text>
+                  {exp.duration ? <Text style={styles.tradDuration}>{exp.duration}</Text> : null}
+                </View>
+                {exp.role && exp.company ? (
+                  <Text style={styles.tradRoleText}>
+                    {exp.role}
+                    {exp.location ? ` – ${exp.location}` : ''}
+                  </Text>
+                ) : null}
+                {exp.points && exp.points.length > 0 ? (
+                  exp.points.map((p, idx) => <BulletItem key={idx} text={p} fontSize={11} />)
+                ) : exp.description ? (
+                  <FormattedText text={exp.description} style={styles.tradBodyText} />
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : null;
+
+      case 'projects':
+        return visibility.showProjects !== false && projects.length > 0 ? (
+          <View key="projects" style={styles.tradSection}>
+            {renderSectionHeader('PROJECTS')}
+            {projects.map((proj) => (
+              <View key={proj.id} style={{ marginBottom: 7 }}>
+                <View style={styles.itemHeaderRow}>
+                  <Text style={styles.tradItemTitle}>
+                    {proj.title}
+                    {proj.techStack ? ` (${proj.techStack})` : ''}
+                  </Text>
+                  {proj.duration ? <Text style={styles.tradDuration}>{proj.duration}</Text> : null}
+                </View>
+                <ProjectLinkBadge url={proj.link} />
+                {proj.points && proj.points.length > 0
+                  ? proj.points.map((p, idx) => <BulletItem key={idx} text={p} fontSize={11} />)
+                  : null}
+              </View>
+            ))}
+          </View>
+        ) : null;
+
+      case 'skills':
+        return visibility.showSkills !== false && (skillGroups.length > 0 || skills.length > 0) ? (
+          <View key="skills" style={styles.tradSection}>
+            {renderSectionHeader('SKILLS & PROFICIENCIES')}
+            {skillGroups.length > 0 ? (
+              skillGroups.map((sg) => (
+                <View key={sg.id} style={styles.atsSkillGroupRow}>
+                  <Text style={styles.atsSkillCategory}>{sg.category}: </Text>
+                  <Text style={styles.tradBodyText}>{sg.skills}</Text>
+                </View>
+              ))
+            ) : (
+              <Text style={styles.tradBodyText}>• {skills.map((s) => s.name).join('   • ')}</Text>
+            )}
+          </View>
+        ) : null;
+
+      case 'certifications':
+        return visibility.showCertifications !== false && certifications.length > 0 ? (
+          <View key="certifications" style={styles.tradSection}>
+            {renderSectionHeader('CERTIFICATIONS')}
+            {certifications.map((c) => (
+              <BulletItem
+                key={c.id}
+                text={`**${c.name}**${c.issuer ? ` – ${c.issuer}` : ''}${c.date ? ` (${c.date})` : ''}`}
+                fontSize={11}
+                linkUrl={c.link}
+                linkLabel="Certificate"
+              />
+            ))}
+          </View>
+        ) : null;
+
+      case 'achievements':
+        return visibility.showAchievements !== false && achievements.length > 0 ? (
+          <View key="achievements" style={styles.tradSection}>
+            {renderSectionHeader('ACHIEVEMENTS & HONORS')}
+            {achievements.map((a) => (
+              <BulletItem key={a.id} text={a.text} fontSize={11} />
+            ))}
+          </View>
+        ) : null;
+
+      default:
+        return null;
+    }
+  };
+
   return (
     <View style={styles.paperSheet}>
-      {/* Formal Left-Aligned Header */}
       <View style={styles.tradHeader}>
         <Text style={styles.tradName}>{personal.fullName || 'Your Name'}</Text>
         {data.jobTitle ? <Text style={styles.tradJobTitle}>{data.jobTitle}</Text> : null}
@@ -254,128 +507,61 @@ export const TraditionalTemplate: React.FC<TemplateRendererProps> = ({ data }) =
           <Text style={styles.tradInfoLine}>Mob No. : {personal.phone}</Text>
         ) : null}
         {visibility.showEmail !== false && personal.email ? (
-          <Text style={styles.tradInfoLine}>Email Id : {personal.email}</Text>
+          <Text style={styles.tradInfoLine}>
+            Email Id :{' '}
+            <Text
+              onPress={() => openResumeLink(`mailto:${personal.email.trim()}`)}
+              style={styles.inlineLink}
+            >
+              {personal.email}
+            </Text>
+          </Text>
+        ) : null}
+        {(personal.customLinks || []).length > 0 ? (
+          <InlineContactLine
+            parts={(personal.customLinks || [])
+              .map((l): ResumeContactPart | null => {
+                const url = normalizeExternalUrl(l.url);
+                const label = getLinkDisplayLabel(l.url, l.label, 'Website');
+                if (url) return { kind: 'link', label, url };
+                if (l.label?.trim()) return { kind: 'text', label: l.label.trim() };
+                return null;
+              })
+              .filter((p): p is ResumeContactPart => p !== null)}
+            separator="  |  "
+            style={styles.tradInfoLine}
+          />
         ) : null}
       </View>
 
       <View style={styles.tradDivider} />
 
-      {/* Career Objective */}
-      {visibility.showObjective !== false && personal.objective ? (
-        <View style={styles.tradSection}>
-          {renderSectionHeader('CAREER OBJECTIVE')}
-          <FormattedText text={personal.objective} style={styles.tradBodyText} />
-        </View>
-      ) : null}
+      {order.map((key) => renderSection(key))}
 
-      {/* Academic Qualifications Table */}
-      {visibility.showEducation !== false && education.length > 0 ? (
+      {customSections.map((sec) =>
+        sec.title || sec.content ? (
+          <View key={sec.id} style={styles.tradSection}>
+            {renderSectionHeader((sec.title || 'ADDITIONAL DETAILS').toUpperCase())}
+            <FormattedText text={sec.content} style={styles.tradBodyText} />
+          </View>
+        ) : null
+      )}
+
+      {bioRows.length > 0 ? (
         <View style={styles.tradSection}>
-          {renderSectionHeader('ACADEMIC QUALIFICATION')}
-          <View style={styles.table}>
-            <View style={[styles.tableRow, styles.tableHeaderRow]}>
-              <Text style={[styles.tableCellHeader, { width: 34, textAlign: 'center' }]}>#</Text>
-              <Text style={[styles.tableCellHeader, { flex: 1.4 }]}>Qualification</Text>
-              <Text style={[styles.tableCellHeader, { flex: 1.8 }]}>Board / University</Text>
-              <Text style={[styles.tableCellHeader, { width: 44, textAlign: 'center' }]}>Year</Text>
-              <Text style={[styles.tableCellHeader, { width: 52, textAlign: 'center' }]}>% / CGPA</Text>
-            </View>
-            {education.map((item, idx) => (
-              <View key={item.id || idx} style={styles.tableRow}>
-                <Text style={[styles.tableCell, { width: 34, textAlign: 'center' }]}>{idx + 1}</Text>
-                <Text style={[styles.tableCell, { flex: 1.4, fontWeight: '600' }]}>{item.qualification}</Text>
-                <Text style={[styles.tableCell, { flex: 1.8 }]}>{item.board}</Text>
-                <Text style={[styles.tableCell, { width: 44, textAlign: 'center' }]}>{item.year}</Text>
-                <Text style={[styles.tableCell, { width: 52, textAlign: 'center' }]}>{item.percentage}</Text>
+          {renderSectionHeader('PERSONAL DETAILS')}
+          <View style={styles.bioTable}>
+            {bioRows.map((row) => (
+              <View key={row.label} style={styles.bioRow}>
+                <Text style={styles.bioLabel}>{row.label}</Text>
+                <Text style={styles.bioColon}>:</Text>
+                <Text style={styles.bioValue}>{row.value}</Text>
               </View>
             ))}
           </View>
         </View>
       ) : null}
 
-      {/* Work Experience */}
-      {visibility.showExperience !== false && experience.length > 0 ? (
-        <View style={styles.tradSection}>
-          {renderSectionHeader('WORK EXPERIENCE')}
-          {experience.map((exp) => (
-            <View key={exp.id} style={{ marginBottom: 8 }}>
-              <View style={styles.itemHeaderRow}>
-                <Text style={styles.tradItemTitle}>{exp.company || exp.role}</Text>
-                {exp.duration ? <Text style={styles.tradDuration}>{exp.duration}</Text> : null}
-              </View>
-              {exp.role && exp.company ? (
-                <Text style={styles.tradRoleText}>{exp.role}</Text>
-              ) : null}
-              {exp.points && exp.points.length > 0 ? (
-                exp.points.map((p, idx) => <BulletItem key={idx} text={p} fontSize={11} />)
-              ) : exp.description ? (
-                <FormattedText text={exp.description} style={styles.tradBodyText} />
-              ) : null}
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      {/* Technical Skills */}
-      {visibility.showSkills !== false && skills.length > 0 ? (
-        <View style={styles.tradSection}>
-          {renderSectionHeader('SKILLS & PROFICIENCIES')}
-          <Text style={styles.tradBodyText}>
-            • {skills.map((s) => s.name).join('   • ')}
-          </Text>
-        </View>
-      ) : null}
-
-      {/* Bio-Data Attributes Section */}
-      <View style={styles.tradSection}>
-        {renderSectionHeader('PERSONAL DETAILS')}
-        <View style={styles.bioTable}>
-          {personal.fatherName ? (
-            <View style={styles.bioRow}>
-              <Text style={styles.bioLabel}>Father's Name</Text>
-              <Text style={styles.bioColon}>:</Text>
-              <Text style={styles.bioValue}>{personal.fatherName}</Text>
-            </View>
-          ) : null}
-          {personal.dob ? (
-            <View style={styles.bioRow}>
-              <Text style={styles.bioLabel}>Date of Birth</Text>
-              <Text style={styles.bioColon}>:</Text>
-              <Text style={styles.bioValue}>{personal.dob}</Text>
-            </View>
-          ) : null}
-          {personal.gender ? (
-            <View style={styles.bioRow}>
-              <Text style={styles.bioLabel}>Gender</Text>
-              <Text style={styles.bioColon}>:</Text>
-              <Text style={styles.bioValue}>{personal.gender}</Text>
-            </View>
-          ) : null}
-          {personal.nationality ? (
-            <View style={styles.bioRow}>
-              <Text style={styles.bioLabel}>Nationality</Text>
-              <Text style={styles.bioColon}>:</Text>
-              <Text style={styles.bioValue}>{personal.nationality}</Text>
-            </View>
-          ) : null}
-          {personal.maritalStatus ? (
-            <View style={styles.bioRow}>
-              <Text style={styles.bioLabel}>Marital Status</Text>
-              <Text style={styles.bioColon}>:</Text>
-              <Text style={styles.bioValue}>{personal.maritalStatus}</Text>
-            </View>
-          ) : null}
-          {personal.languages ? (
-            <View style={styles.bioRow}>
-              <Text style={styles.bioLabel}>Languages Known</Text>
-              <Text style={styles.bioColon}>:</Text>
-              <Text style={styles.bioValue}>{personal.languages}</Text>
-            </View>
-          ) : null}
-        </View>
-      </View>
-
-      {/* Declaration & Signature */}
       <View style={[styles.tradSection, { marginTop: 12 }]}>
         <Text style={styles.declarationText}>
           {personal.declaration ||
@@ -400,7 +586,22 @@ export const TraditionalTemplate: React.FC<TemplateRendererProps> = ({ data }) =
    TEMPLATE 3: EXECUTIVE CORPORATE
    ===================================================================== */
 export const ExecutiveTemplate: React.FC<TemplateRendererProps> = ({ data }) => {
-  const { personal, visibility = {}, experience = [], education = [], skills = [] } = data;
+  const {
+    personal,
+    visibility = {},
+    sectionOrder,
+    experience = [],
+    projects = [],
+    education = [],
+    certifications = [],
+    achievements = [],
+    skills = [],
+    skillGroups = [],
+    customSections = [],
+  } = data;
+
+  const order = getSectionOrder(sectionOrder);
+  const contactParts = buildHeaderContactParts(data, false);
 
   const renderSectionHeader = (title: string) => (
     <View style={styles.execHeaderContainer}>
@@ -408,78 +609,621 @@ export const ExecutiveTemplate: React.FC<TemplateRendererProps> = ({ data }) => 
     </View>
   );
 
+  const renderSection = (secKey: string) => {
+    switch (secKey) {
+      case 'summary':
+        return visibility.showObjective !== false && personal.objective ? (
+          <View key="summary" style={styles.atsSection}>
+            {renderSectionHeader('EXECUTIVE PROFILE')}
+            <FormattedText text={personal.objective} style={styles.atsBodyText} />
+          </View>
+        ) : null;
+
+      case 'experience':
+        return visibility.showExperience !== false && experience.length > 0 ? (
+          <View key="experience" style={styles.atsSection}>
+            {renderSectionHeader('LEADERSHIP EXPERIENCE')}
+            {experience.map((exp) => (
+              <View key={exp.id} style={styles.atsExpItem}>
+                <View style={styles.itemHeaderRow}>
+                  <Text style={[styles.atsCompanyName, { color: '#0f172a' }]}>
+                    {exp.role || exp.company}
+                  </Text>
+                  <Text style={styles.atsDuration}>{exp.duration}</Text>
+                </View>
+                {exp.company ? (
+                  <Text style={[styles.atsRoleText, { fontStyle: 'normal', fontWeight: '600' }]}>
+                    {exp.company}
+                    {exp.location ? ` • ${exp.location}` : ''}
+                  </Text>
+                ) : null}
+                {exp.points && exp.points.length > 0 ? (
+                  exp.points.map((pt, idx) => (
+                    <BulletItem key={idx} text={pt} bulletColor="#0f172a" fontSize={11} />
+                  ))
+                ) : exp.description ? (
+                  <FormattedText text={exp.description} style={styles.atsBodyText} />
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : null;
+
+      case 'skills':
+        return visibility.showSkills !== false && (skillGroups.length > 0 || skills.length > 0) ? (
+          <View key="skills" style={styles.atsSection}>
+            {renderSectionHeader('CORE COMPETENCIES')}
+            {skillGroups.length > 0 ? (
+              <View style={{ marginBottom: skills.length > 0 ? 6 : 0 }}>
+                {skillGroups.map((sg) => (
+                  <View key={sg.id} style={styles.atsSkillGroupRow}>
+                    <Text style={[styles.atsSkillCategory, { color: '#0f172a' }]}>
+                      {sg.category}:{' '}
+                    </Text>
+                    <Text style={styles.atsSkillList}>{sg.skills}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            {skills.length > 0 ? (
+              <View style={styles.skillsChipRow}>
+                {skills.map((s) => (
+                  <View key={s.id} style={styles.execSkillChip}>
+                    <Text style={styles.execSkillChipText}>{s.name}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </View>
+        ) : null;
+
+      case 'projects':
+        return visibility.showProjects !== false && projects.length > 0 ? (
+          <View key="projects" style={styles.atsSection}>
+            {renderSectionHeader('STRATEGIC INITIATIVES & PROJECTS')}
+            {projects.map((proj) => (
+              <View key={proj.id} style={styles.atsExpItem}>
+                <View style={styles.itemHeaderRow}>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', flex: 1 }}>
+                    <Text style={[styles.atsProjectTitle, { color: '#0f172a' }]}>{proj.title}</Text>
+                    {proj.techStack ? (
+                      <Text style={styles.atsProjectTech}> | {proj.techStack}</Text>
+                    ) : null}
+                  </View>
+                  {proj.duration ? <Text style={styles.atsDuration}>{proj.duration}</Text> : null}
+                </View>
+                <ProjectLinkBadge url={proj.link} />
+                {proj.points && proj.points.length > 0
+                  ? proj.points.map((pt, idx) => (
+                      <BulletItem key={idx} text={pt} bulletColor="#0f172a" fontSize={11} />
+                    ))
+                  : null}
+              </View>
+            ))}
+          </View>
+        ) : null;
+
+      case 'education':
+        return visibility.showEducation !== false && education.length > 0 ? (
+          <View key="education" style={styles.atsSection}>
+            {renderSectionHeader('EDUCATION')}
+            {education.map((edu, idx) => (
+              <View key={edu.id || idx} style={styles.atsEduItem}>
+                <View style={styles.itemHeaderRow}>
+                  <Text style={styles.atsDegreeName}>{edu.qualification}</Text>
+                  <Text style={styles.atsDuration}>{edu.year}</Text>
+                </View>
+                <View style={styles.itemHeaderRow}>
+                  <Text style={styles.atsBoardName}>{edu.board}</Text>
+                  {edu.percentage ? (
+                    <Text style={styles.atsGradeText}>{edu.percentage}</Text>
+                  ) : null}
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : null;
+
+      case 'certifications':
+        return visibility.showCertifications !== false && certifications.length > 0 ? (
+          <View key="certifications" style={styles.atsSection}>
+            {renderSectionHeader('CREDENTIALS & CERTIFICATIONS')}
+            {certifications.map((c) => (
+              <BulletItem
+                key={c.id}
+                text={`**${c.name}**${c.issuer ? ` – ${c.issuer}` : ''}${c.date ? ` (${c.date})` : ''}`}
+                bulletColor="#0f172a"
+                fontSize={11}
+                linkUrl={c.link}
+                linkLabel="Certificate"
+              />
+            ))}
+          </View>
+        ) : null;
+
+      case 'achievements':
+        return visibility.showAchievements !== false && achievements.length > 0 ? (
+          <View key="achievements" style={styles.atsSection}>
+            {renderSectionHeader('KEY ACHIEVEMENTS')}
+            {achievements.map((a) => (
+              <BulletItem key={a.id} text={a.text} bulletColor="#0f172a" fontSize={11} />
+            ))}
+          </View>
+        ) : null;
+
+      default:
+        return null;
+    }
+  };
+
   return (
     <View style={styles.paperSheet}>
       <View style={styles.execHeader}>
         <Text style={styles.execName}>{personal.fullName || 'Executive Candidate'}</Text>
         {data.jobTitle ? <Text style={styles.execJobTitle}>{data.jobTitle}</Text> : null}
-        <View style={styles.execContactRow}>
-          {[personal.phone, personal.email, personal.address].filter(Boolean).map((info, idx) => (
-            <Text key={idx} style={styles.execContactItem}>
-              {info}
-            </Text>
-          ))}
-        </View>
+        {contactParts.length > 0 ? (
+          <View style={styles.execContactRow}>
+            {contactParts.map((part, idx) => (
+              <Text key={`${part.label}_${idx}`} style={styles.execContactItem}>
+                {idx > 0 ? '•  ' : ''}
+                {part.kind === 'link' && part.url ? (
+                  <Text
+                    onPress={() => openResumeLink(part.url)}
+                    style={styles.inlineLink}
+                  >
+                    {part.label}
+                  </Text>
+                ) : (
+                  part.label
+                )}
+              </Text>
+            ))}
+          </View>
+        ) : null}
       </View>
 
-      {visibility.showObjective !== false && personal.objective ? (
-        <View style={styles.atsSection}>
-          {renderSectionHeader('EXECUTIVE PROFILE')}
-          <FormattedText text={personal.objective} style={styles.atsBodyText} />
-        </View>
-      ) : null}
+      {order.map((key) => renderSection(key))}
 
-      {visibility.showExperience !== false && experience.length > 0 ? (
-        <View style={styles.atsSection}>
-          {renderSectionHeader('LEADERSHIP EXPERIENCE')}
-          {experience.map((exp) => (
-            <View key={exp.id} style={styles.atsExpItem}>
-              <View style={styles.itemHeaderRow}>
-                <Text style={[styles.atsCompanyName, { color: '#0f172a' }]}>{exp.role}</Text>
-                <Text style={styles.atsDuration}>{exp.duration}</Text>
-              </View>
-              <Text style={[styles.atsRoleText, { fontStyle: 'normal', fontWeight: '600' }]}>
-                {exp.company}
-              </Text>
-              {exp.points && exp.points.length > 0 ? (
-                exp.points.map((pt, idx) => (
-                  <BulletItem key={idx} text={pt} bulletColor="#0f172a" fontSize={11} />
-                ))
-              ) : exp.description ? (
-                <FormattedText text={exp.description} style={styles.atsBodyText} />
-              ) : null}
-            </View>
-          ))}
-        </View>
-      ) : null}
+      {customSections.map((sec) =>
+        sec.title || sec.content ? (
+          <View key={sec.id} style={styles.atsSection}>
+            {renderSectionHeader((sec.title || 'ADDITIONAL DETAILS').toUpperCase())}
+            <FormattedText text={sec.content} style={styles.atsBodyText} />
+          </View>
+        ) : null
+      )}
+    </View>
+  );
+};
 
-      {visibility.showSkills !== false && skills.length > 0 ? (
-        <View style={styles.atsSection}>
-          {renderSectionHeader('CORE COMPETENCIES')}
-          <View style={styles.skillsChipRow}>
-            {skills.map((s) => (
-              <View key={s.id} style={styles.execSkillChip}>
-                <Text style={styles.execSkillChipText}>{s.name}</Text>
+/* =====================================================================
+   TEMPLATE 4: MINIMALIST CLEAN (Modern Swiss Design)
+   ===================================================================== */
+export const MinimalTemplate: React.FC<TemplateRendererProps> = ({ data }) => {
+  const {
+    personal,
+    visibility = {},
+    sectionOrder,
+    education = [],
+    experience = [],
+    projects = [],
+    certifications = [],
+    achievements = [],
+    skills = [],
+    skillGroups = [],
+    customSections = [],
+  } = data;
+
+  const order = getSectionOrder(sectionOrder);
+  const contactParts = buildHeaderContactParts(data, false);
+
+  const renderSection = (secKey: string) => {
+    switch (secKey) {
+      case 'summary':
+        return visibility.showObjective !== false && personal.objective ? (
+          <View key="summary" style={styles.minimalSection}>
+            <Text style={styles.minimalTitle}>OVERVIEW</Text>
+            <FormattedText text={personal.objective} style={styles.minimalBody} />
+          </View>
+        ) : null;
+
+      case 'experience':
+        return visibility.showExperience !== false && experience.length > 0 ? (
+          <View key="experience" style={styles.minimalSection}>
+            <Text style={styles.minimalTitle}>EXPERIENCE</Text>
+            {experience.map((exp) => (
+              <View key={exp.id} style={{ marginBottom: 9 }}>
+                <View style={styles.itemHeaderRow}>
+                  <Text style={styles.minimalItemRole}>
+                    {exp.role || ''}
+                    {exp.company ? (
+                      <Text style={styles.minimalItemCompany}> — {exp.company}</Text>
+                    ) : null}
+                  </Text>
+                  {exp.duration ? (
+                    <Text style={styles.minimalDuration}>{exp.duration}</Text>
+                  ) : null}
+                </View>
+                {exp.location ? (
+                  <Text style={styles.minimalSubMeta}>{exp.location}</Text>
+                ) : null}
+                {exp.points && exp.points.length > 0 ? (
+                  exp.points.map((pt, idx) => (
+                    <BulletItem
+                      key={idx}
+                      text={pt}
+                      bulletSymbol="—"
+                      bulletColor="#71717a"
+                      textColor="#3f3f46"
+                      fontSize={10.5}
+                    />
+                  ))
+                ) : exp.description ? (
+                  <FormattedText text={exp.description} style={styles.minimalBody} />
+                ) : null}
               </View>
             ))}
           </View>
-        </View>
-      ) : null}
+        ) : null;
 
-      {visibility.showEducation !== false && education.length > 0 ? (
-        <View style={styles.atsSection}>
-          {renderSectionHeader('EDUCATION')}
-          {education.map((edu, idx) => (
-            <View key={edu.id || idx} style={styles.atsEduItem}>
-              <View style={styles.itemHeaderRow}>
-                <Text style={styles.atsDegreeName}>{edu.qualification}</Text>
-                <Text style={styles.atsDuration}>{edu.year}</Text>
+      case 'projects':
+        return visibility.showProjects !== false && projects.length > 0 ? (
+          <View key="projects" style={styles.minimalSection}>
+            <Text style={styles.minimalTitle}>PROJECTS</Text>
+            {projects.map((proj) => (
+              <View key={proj.id} style={{ marginBottom: 8 }}>
+                <View style={styles.itemHeaderRow}>
+                  <Text style={styles.minimalItemRole}>
+                    {proj.title}
+                    {proj.techStack ? (
+                      <Text style={styles.minimalItemCompany}> · {proj.techStack}</Text>
+                    ) : null}
+                  </Text>
+                  {proj.duration ? (
+                    <Text style={styles.minimalDuration}>{proj.duration}</Text>
+                  ) : null}
+                </View>
+                <ProjectLinkBadge url={proj.link} style={styles.minimalSubMeta} />
+                {proj.points && proj.points.length > 0
+                  ? proj.points.map((pt, idx) => (
+                      <BulletItem
+                        key={idx}
+                        text={pt}
+                        bulletSymbol="—"
+                        bulletColor="#71717a"
+                        textColor="#3f3f46"
+                        fontSize={10.5}
+                      />
+                    ))
+                  : null}
               </View>
-              <Text style={styles.atsBoardName}>{edu.board}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
+            ))}
+          </View>
+        ) : null;
+
+      case 'skills':
+        return visibility.showSkills !== false && (skillGroups.length > 0 || skills.length > 0) ? (
+          <View key="skills" style={styles.minimalSection}>
+            <Text style={styles.minimalTitle}>CORE SKILLS</Text>
+            {skillGroups.length > 0 ? (
+              skillGroups.map((sg) => (
+                <View key={sg.id} style={styles.atsSkillGroupRow}>
+                  <Text style={[styles.atsSkillCategory, { color: '#18181b', fontSize: 10.5 }]}>
+                    {sg.category}:{' '}
+                  </Text>
+                  <Text style={[styles.minimalBody, { flex: 1 }]}>{sg.skills}</Text>
+                </View>
+              ))
+            ) : (
+              <Text style={styles.minimalBody}>{skills.map((s) => s.name).join(', ')}</Text>
+            )}
+          </View>
+        ) : null;
+
+      case 'education':
+        return visibility.showEducation !== false && education.length > 0 ? (
+          <View key="education" style={styles.minimalSection}>
+            <Text style={styles.minimalTitle}>EDUCATION</Text>
+            {education.map((edu, idx) => (
+              <View key={edu.id || idx} style={{ marginBottom: 6 }}>
+                <View style={styles.itemHeaderRow}>
+                  <Text style={styles.minimalItemRole}>{edu.qualification}</Text>
+                  <Text style={styles.minimalDuration}>{edu.year}</Text>
+                </View>
+                <Text style={styles.minimalSubMeta}>
+                  {edu.board}
+                  {edu.percentage ? `  •  ${edu.percentage}` : ''}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null;
+
+      case 'certifications':
+        return visibility.showCertifications !== false && certifications.length > 0 ? (
+          <View key="certifications" style={styles.minimalSection}>
+            <Text style={styles.minimalTitle}>CERTIFICATIONS</Text>
+            {certifications.map((c) => (
+              <BulletItem
+                key={c.id}
+                text={`**${c.name}**${c.issuer ? ` – ${c.issuer}` : ''}${c.date ? ` (${c.date})` : ''}`}
+                bulletSymbol="—"
+                bulletColor="#71717a"
+                textColor="#3f3f46"
+                fontSize={10.5}
+                linkUrl={c.link}
+                linkLabel="Certificate"
+              />
+            ))}
+          </View>
+        ) : null;
+
+      case 'achievements':
+        return visibility.showAchievements !== false && achievements.length > 0 ? (
+          <View key="achievements" style={styles.minimalSection}>
+            <Text style={styles.minimalTitle}>ACHIEVEMENTS</Text>
+            {achievements.map((a) => (
+              <BulletItem
+                key={a.id}
+                text={a.text}
+                bulletSymbol="—"
+                bulletColor="#71717a"
+                textColor="#3f3f46"
+                fontSize={10.5}
+              />
+            ))}
+          </View>
+        ) : null;
+
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <View style={styles.paperSheet}>
+      <View style={styles.minimalHeader}>
+        <Text style={styles.minimalName}>{personal.fullName || 'Candidate Name'}</Text>
+        {data.jobTitle ? <Text style={styles.minimalRole}>{data.jobTitle}</Text> : null}
+        <InlineContactLine
+          parts={contactParts}
+          separator="   •   "
+          style={styles.minimalContact}
+        />
+        <View style={styles.minimalThinDivider} />
+      </View>
+
+      {order.map((key) => renderSection(key))}
+
+      {customSections.map((sec) =>
+        sec.title || sec.content ? (
+          <View key={sec.id} style={styles.minimalSection}>
+            <Text style={styles.minimalTitle}>
+              {(sec.title || 'ADDITIONAL').toUpperCase()}
+            </Text>
+            <FormattedText text={sec.content} style={styles.minimalBody} />
+          </View>
+        ) : null
+      )}
+    </View>
+  );
+};
+
+/* =====================================================================
+   TEMPLATE 5: TECH MODERN (Software & DevOps)
+   ===================================================================== */
+export const TechCompactTemplate: React.FC<TemplateRendererProps> = ({ data }) => {
+  const {
+    personal,
+    visibility = {},
+    sectionOrder,
+    education = [],
+    experience = [],
+    projects = [],
+    certifications = [],
+    achievements = [],
+    skills = [],
+    skillGroups = [],
+    customSections = [],
+  } = data;
+
+  const order = getSectionOrder(sectionOrder);
+  const contactParts = buildHeaderContactParts(data, false);
+
+  const renderSectionHeader = (title: string) => (
+    <View style={styles.techSecHeaderWrap}>
+      <Text style={styles.techSecTitle}>{title}</Text>
+    </View>
+  );
+
+  const renderSection = (secKey: string) => {
+    switch (secKey) {
+      case 'summary':
+        return visibility.showObjective !== false && personal.objective ? (
+          <View key="summary" style={styles.techSection}>
+            {renderSectionHeader('SUMMARY')}
+            <FormattedText text={personal.objective} style={styles.techBodyText} />
+          </View>
+        ) : null;
+
+      case 'skills':
+        return visibility.showSkills !== false && (skillGroups.length > 0 || skills.length > 0) ? (
+          <View key="skills" style={styles.techSection}>
+            {renderSectionHeader('SKILLS & TECH STACK')}
+            {skillGroups.length > 0 ? (
+              <View style={{ marginBottom: skills.length > 0 ? 6 : 0 }}>
+                {skillGroups.map((sg) => (
+                  <View key={sg.id} style={styles.atsSkillGroupRow}>
+                    <Text style={[styles.atsSkillCategory, { color: '#1e1b4b', fontSize: 10.5 }]}>
+                      {sg.category}:{' '}
+                    </Text>
+                    <Text style={[styles.atsSkillList, { fontSize: 10.5 }]}>{sg.skills}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            {skills.length > 0 ? (
+              <View style={styles.techSkillChipsRow}>
+                {skills.map((s) => (
+                  <View key={s.id} style={styles.techChip}>
+                    <Text style={styles.techChipText}>{s.name}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </View>
+        ) : null;
+
+      case 'experience':
+        return visibility.showExperience !== false && experience.length > 0 ? (
+          <View key="experience" style={styles.techSection}>
+            {renderSectionHeader('ENGINEERING EXPERIENCE')}
+            {experience.map((exp) => (
+              <View key={exp.id} style={styles.techExpCard}>
+                <View style={styles.itemHeaderRow}>
+                  <Text style={styles.techItemTitle}>
+                    {exp.role || ''}
+                    {exp.company ? ` @ ${exp.company}` : ''}
+                  </Text>
+                  {exp.duration ? (
+                    <Text style={styles.techDuration}>{exp.duration}</Text>
+                  ) : null}
+                </View>
+                {exp.location ? <Text style={styles.techMetaLine}>{exp.location}</Text> : null}
+                {exp.points && exp.points.length > 0 ? (
+                  exp.points.map((pt, idx) => (
+                    <BulletItem
+                      key={idx}
+                      text={pt}
+                      bulletSymbol="▸"
+                      bulletColor="#4f46e5"
+                      textColor="#1f2937"
+                      fontSize={10.5}
+                    />
+                  ))
+                ) : exp.description ? (
+                  <FormattedText text={exp.description} style={styles.techBodyText} />
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : null;
+
+      case 'projects':
+        return visibility.showProjects !== false && projects.length > 0 ? (
+          <View key="projects" style={styles.techSection}>
+            {renderSectionHeader('TECHNICAL PROJECTS')}
+            {projects.map((proj) => (
+              <View key={proj.id} style={styles.techExpCard}>
+                <View style={styles.itemHeaderRow}>
+                  <Text style={[styles.techItemTitle, { color: '#111827' }]}>{proj.title}</Text>
+                  {proj.duration ? (
+                    <Text style={styles.techDuration}>{proj.duration}</Text>
+                  ) : null}
+                </View>
+                {proj.techStack ? (
+                  <Text style={styles.techStackLine}>[{proj.techStack}]</Text>
+                ) : null}
+                <ProjectLinkBadge url={proj.link} />
+                {proj.points && proj.points.length > 0
+                  ? proj.points.map((pt, idx) => (
+                      <BulletItem
+                        key={idx}
+                        text={pt}
+                        bulletSymbol="▸"
+                        bulletColor="#4f46e5"
+                        textColor="#1f2937"
+                        fontSize={10.5}
+                      />
+                    ))
+                  : null}
+              </View>
+            ))}
+          </View>
+        ) : null;
+
+      case 'education':
+        return visibility.showEducation !== false && education.length > 0 ? (
+          <View key="education" style={styles.techSection}>
+            {renderSectionHeader('EDUCATION')}
+            {education.map((edu, idx) => (
+              <View key={edu.id || idx} style={{ marginBottom: 5 }}>
+                <View style={styles.itemHeaderRow}>
+                  <Text style={styles.techEduDegree}>{edu.qualification}</Text>
+                  <Text style={styles.techDuration}>{edu.year}</Text>
+                </View>
+                <Text style={styles.techMetaLine}>
+                  {edu.board}
+                  {edu.percentage ? `  •  ${edu.percentage}` : ''}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null;
+
+      case 'certifications':
+        return visibility.showCertifications !== false && certifications.length > 0 ? (
+          <View key="certifications" style={styles.techSection}>
+            {renderSectionHeader('CERTIFICATIONS')}
+            {certifications.map((c) => (
+              <BulletItem
+                key={c.id}
+                text={`**${c.name}**${c.issuer ? ` – ${c.issuer}` : ''}${c.date ? ` (${c.date})` : ''}`}
+                bulletSymbol="▸"
+                bulletColor="#4f46e5"
+                textColor="#1f2937"
+                fontSize={10.5}
+                linkUrl={c.link}
+                linkLabel="Certificate"
+              />
+            ))}
+          </View>
+        ) : null;
+
+      case 'achievements':
+        return visibility.showAchievements !== false && achievements.length > 0 ? (
+          <View key="achievements" style={styles.techSection}>
+            {renderSectionHeader('ACHIEVEMENTS')}
+            {achievements.map((a) => (
+              <BulletItem
+                key={a.id}
+                text={a.text}
+                bulletSymbol="▸"
+                bulletColor="#4f46e5"
+                textColor="#1f2937"
+                fontSize={10.5}
+              />
+            ))}
+          </View>
+        ) : null;
+
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <View style={styles.paperSheet}>
+      <View style={styles.techHeader}>
+        <Text style={styles.techName}>{personal.fullName || 'Candidate Name'}</Text>
+        {data.jobTitle ? <Text style={styles.techRoleBadge}>{data.jobTitle}</Text> : null}
+        <InlineContactLine
+          parts={contactParts}
+          separator="  |  "
+          style={styles.techContactLine}
+        />
+      </View>
+
+      {order.map((key) => renderSection(key))}
+
+      {customSections.map((sec) =>
+        sec.title || sec.content ? (
+          <View key={sec.id} style={styles.techSection}>
+            {renderSectionHeader((sec.title || 'ADDITIONAL').toUpperCase())}
+            <FormattedText text={sec.content} style={styles.techBodyText} />
+          </View>
+        ) : null
+      )}
     </View>
   );
 };
@@ -498,7 +1242,9 @@ export const MasterResumePreview: React.FC<TemplateRendererProps> = ({ data }) =
     case 'executive':
       return <ExecutiveTemplate data={data} />;
     case 'minimal':
+      return <MinimalTemplate data={data} />;
     case 'tech_compact':
+      return <TechCompactTemplate data={data} />;
     default:
       return <ClassicAtsTemplate data={data} />;
   }
@@ -532,6 +1278,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
+    gap: 8,
+  },
+  linkSubText: {
+    fontSize: 9.5,
+    color: '#2563eb',
+    textDecorationLine: 'underline',
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  inlineLink: {
+    color: '#2563eb',
+    textDecorationLine: 'underline',
+    fontWeight: '600',
   },
 
   // Classic ATS
@@ -545,6 +1304,7 @@ const styles = StyleSheet.create({
     color: '#000000',
     letterSpacing: 0.5,
     textTransform: 'uppercase',
+    textAlign: 'center',
   },
   atsJobTitle: {
     fontSize: 12,
@@ -552,6 +1312,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 2,
     textTransform: 'uppercase',
+    textAlign: 'center',
   },
   atsContactLine: {
     fontSize: 10,
@@ -606,6 +1367,7 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '700',
     color: '#000000',
+    flex: 1,
   },
   atsDuration: {
     fontSize: 10.5,
@@ -635,11 +1397,13 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '700',
     color: '#000000',
+    flex: 1,
   },
   atsBoardName: {
     fontSize: 10.5,
     fontStyle: 'italic',
     color: '#374151',
+    flex: 1,
   },
   atsGradeText: {
     fontSize: 10.5,
@@ -699,6 +1463,7 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '700',
     color: '#000000',
+    flex: 1,
   },
   tradDuration: {
     fontSize: 10.5,
@@ -845,5 +1610,164 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '600',
     color: '#1e293b',
+  },
+
+  // Minimalist Clean
+  minimalHeader: {
+    marginBottom: 12,
+  },
+  minimalName: {
+    fontSize: 23,
+    fontWeight: '300',
+    color: '#09090b',
+    letterSpacing: -0.4,
+  },
+  minimalRole: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#52525b',
+    marginTop: 2,
+  },
+  minimalContact: {
+    fontSize: 9.5,
+    color: '#71717a',
+    marginTop: 5,
+  },
+  minimalThinDivider: {
+    height: 1,
+    backgroundColor: '#e4e4e7',
+    marginTop: 10,
+  },
+  minimalSection: {
+    marginBottom: 12,
+  },
+  minimalTitle: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 1.2,
+    color: '#71717a',
+    marginBottom: 5,
+  },
+  minimalBody: {
+    fontSize: 10.5,
+    color: '#3f3f46',
+    lineHeight: 16,
+  },
+  minimalItemRole: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#111827',
+    flex: 1,
+  },
+  minimalItemCompany: {
+    fontWeight: '400',
+    color: '#6b7280',
+  },
+  minimalDuration: {
+    fontSize: 9.5,
+    color: '#9ca3af',
+  },
+  minimalSubMeta: {
+    fontSize: 9.5,
+    color: '#6b7280',
+    marginTop: 1,
+    marginBottom: 2,
+  },
+
+  // Tech Modern
+  techHeader: {
+    borderLeftWidth: 4,
+    borderLeftColor: '#4f46e5',
+    paddingLeft: 12,
+    marginBottom: 14,
+  },
+  techName: {
+    fontSize: 21,
+    fontWeight: '800',
+    color: '#1e1b4b',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  techRoleBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#4f46e5',
+    textTransform: 'uppercase',
+    marginTop: 2,
+  },
+  techContactLine: {
+    fontSize: 9.5,
+    color: '#4b5563',
+    marginTop: 4,
+  },
+  techSection: {
+    marginBottom: 11,
+  },
+  techSecHeaderWrap: {
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#e0e7ff',
+    paddingBottom: 2,
+    marginBottom: 6,
+  },
+  techSecTitle: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#4f46e5',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  techBodyText: {
+    fontSize: 10.5,
+    color: '#1f2937',
+    lineHeight: 15.5,
+  },
+  techSkillChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 5,
+  },
+  techChip: {
+    backgroundColor: '#eef2ff',
+    borderRadius: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  techChipText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#4338ca',
+  },
+  techExpCard: {
+    marginBottom: 8,
+  },
+  techItemTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#1e1b4b',
+    flex: 1,
+  },
+  techDuration: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#4f46e5',
+  },
+  techStackLine: {
+    fontSize: 9.5,
+    fontWeight: '600',
+    color: '#4f46e5',
+    marginTop: 1,
+    marginBottom: 2,
+  },
+  techEduDegree: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#111827',
+    flex: 1,
+  },
+  techMetaLine: {
+    fontSize: 9.5,
+    color: '#4b5563',
+    marginTop: 1,
   },
 });

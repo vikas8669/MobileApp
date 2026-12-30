@@ -1,5 +1,5 @@
 import React, { memo, useCallback } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 
@@ -32,43 +32,53 @@ const CopiesSelector = memo(function CopiesSelector({ copies, onChange }: Props)
   );
 
   return (
-    <View style={{ marginHorizontal: 20, marginTop: 24 }}>
-      <Text style={{ fontSize: 18, fontWeight: "800", color: "#0f172a", marginBottom: 12 }}>
-        Print Copies
-      </Text>
+    <View style={{ marginHorizontal: 16, marginTop: 20 }}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginBottom: 10,
+        }}
+      >
+        <Text style={{ fontSize: 15, fontWeight: "700", color: "#0f172a" }}>
+          Print Copies
+        </Text>
+        <Text style={{ fontSize: 12, fontWeight: "600", color: "#64748b" }}>
+          Photos per sheet
+        </Text>
+      </View>
 
       {/* Preset Pills */}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
+      <View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
         {PRESETS.map((count) => {
           const isSelected = copies === count;
           return (
-            <Pressable
+            <TouchableOpacity
               key={count}
+              activeOpacity={0.85}
               onPress={() => setPreset(count)}
-              style={({ pressed }) => ({
-                minWidth: 48,
+              style={{
                 flex: 1,
-                paddingHorizontal: 12,
-                paddingVertical: 12,
-                borderRadius: 14,
-                borderWidth: isSelected ? 2 : 1,
+                paddingVertical: 10,
+                borderRadius: 12,
+                borderWidth: isSelected ? 1.5 : 1,
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: isSelected ? "#2563eb" : "#f8fafc",
-                borderColor: isSelected ? "#1d4ed8" : "#94a3b8",
-                opacity: pressed ? 0.8 : 1,
-              })}
+                backgroundColor: isSelected ? "#eef2ff" : "#ffffff",
+                borderColor: isSelected ? "#4f46e5" : "#e2e8f0",
+              }}
             >
               <Text
                 style={{
-                  fontWeight: "800",
-                  fontSize: 16,
-                  color: isSelected ? "#2563EB" : "#0f172a",
+                  fontWeight: "700",
+                  fontSize: 14,
+                  color: isSelected ? "#4338ca" : "#334155",
                 }}
               >
                 {count}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           );
         })}
       </View>
@@ -76,55 +86,57 @@ const CopiesSelector = memo(function CopiesSelector({ copies, onChange }: Props)
       {/* Stepper Control */}
       <View
         style={{
-          height: 60,
-          borderRadius: 16,
+          height: 54,
+          borderRadius: 14,
           backgroundColor: "#ffffff",
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
-          paddingHorizontal: 16,
+          paddingHorizontal: 12,
           borderWidth: 1,
-          borderColor: "#cbd5e1",
+          borderColor: "#e2e8f0",
         }}
       >
-        <Pressable
+        <TouchableOpacity
+          activeOpacity={0.8}
           onPress={decrease}
-          style={({ pressed }) => ({
-            width: 44,
-            height: 44,
-            borderRadius: 22,
-            backgroundColor: "#e2e8f0",
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: 10,
+            backgroundColor: "#f1f5f9",
             borderWidth: 1,
-            borderColor: "#94a3b8",
+            borderColor: "#e2e8f0",
             alignItems: "center",
             justifyContent: "center",
-            opacity: pressed ? 0.7 : 1,
-          })}
+          }}
         >
-          <Ionicons name="remove" size={22} color="#0f172a" />
-        </Pressable>
+          <Ionicons name="remove" size={18} color="#0f172a" />
+        </TouchableOpacity>
 
-        <View style={{ alignItems: "center" }}>
-          <Text style={{ fontSize: 22, fontWeight: "900", color: "#2BA84A" }}>{copies}</Text>
-          <Text style={{ fontSize: 11, fontWeight: "700", color: "#475569", textTransform: "uppercase" }}>
-            Total Copies
+        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
+          <Text style={{ fontSize: 20, fontWeight: "800", color: "#0f172a" }}>
+            {copies}
+          </Text>
+          <Text style={{ fontSize: 12, fontWeight: "600", color: "#64748b" }}>
+            copies
           </Text>
         </View>
 
-        <Pressable
+        <TouchableOpacity
+          activeOpacity={0.8}
           onPress={increase}
-          style={({ pressed }) => ({
-            width: 44,
-            height: 44,
-            borderRadius: 22,
-            backgroundColor: "#2563eb",
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: 10,
+            backgroundColor: "#4f46e5",
             alignItems: "center",
             justifyContent: "center",
-            opacity: pressed ? 0.7 : 1,
-          })}
+          }}
         >
-          <Ionicons name="add" size={22} color="black" />
-        </Pressable>
+          <Ionicons name="add" size={18} color="#ffffff" />
+        </TouchableOpacity>
       </View>
     </View>
   );

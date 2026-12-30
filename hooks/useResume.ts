@@ -22,7 +22,7 @@ import { authService } from '../services/auth.service';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'offline';
 
-export function useResume(initialResumeId?: string) {
+export function useResume(initialResumeId?: string, initialTemplateId?: ResumeTemplateId) {
   const [resume, setResume] = useState<ResumeData>(createEmptyResume());
   const [loading, setLoading] = useState<boolean>(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
@@ -40,13 +40,17 @@ export function useResume(initialResumeId?: string) {
       setLoading(true);
       try {
         let loadedResume: ResumeData | null = null;
+        const draft = await getDraftResume();
 
         if (initialResumeId) {
-          loadedResume = await getResumeById(initialResumeId);
-        }
-
-        if (!loadedResume) {
-          loadedResume = await getDraftResume();
+          const saved = await getResumeById(initialResumeId);
+          if (saved && draft && (draft.id === initialResumeId || draft._id === initialResumeId)) {
+            loadedResume = (draft.updatedAt || 0) >= (saved.updatedAt || 0) ? draft : saved;
+          } else {
+            loadedResume = saved || draft;
+          }
+        } else {
+          loadedResume = draft;
         }
 
         if (!loadedResume) {
@@ -54,22 +58,56 @@ export function useResume(initialResumeId?: string) {
           await saveDraftResume(loadedResume);
         }
 
+        if (initialTemplateId && loadedResume.templateId !== initialTemplateId) {
+          loadedResume = {
+            ...loadedResume,
+            templateId: initialTemplateId,
+            updatedAt: Date.now(),
+            isUnsynced: true,
+          };
+          await saveDraftResume(loadedResume);
+          const existingSaved = await getResumeById(loadedResume._id || loadedResume.id);
+          if (existingSaved) {
+            await saveResume(loadedResume);
+          }
+        }
+
         if (isMounted && loadedResume) {
           setResume(loadedResume);
           setSaveStatus('saved');
         }
 
-        // Try syncing fresh backend copy if user is logged in
+        // Sync with backend without overwriting newer unsynced local edits
         try {
           const user = await authService.getUser();
           if (user && loadedResume?._id) {
-            const apiRes = await resumeApiService.getResumeById(loadedResume._id);
-            if (apiRes.success && apiRes.data && isMounted) {
-              setResume(apiRes.data);
-              await saveResume(apiRes.data);
+            if (loadedResume.isUnsynced) {
+              const pushRes = await resumeApiService.saveResume(loadedResume);
+              if (pushRes.success && pushRes.data && isMounted) {
+                const synced: ResumeData = {
+                  ...loadedResume,
+                  _id: pushRes.data._id || loadedResume._id,
+                  revision: pushRes.data.revision || loadedResume.revision,
+                  isUnsynced: false,
+                };
+                setResume(synced);
+                await saveDraftResume(synced);
+                await saveResume(synced);
+              }
+            } else {
+              const apiRes = await resumeApiService.getResumeById(loadedResume._id);
+              if (
+                apiRes.success &&
+                apiRes.data &&
+                isMounted &&
+                (!loadedResume.updatedAt || apiRes.data.updatedAt >= loadedResume.updatedAt)
+              ) {
+                setResume(apiRes.data);
+                await saveResume(apiRes.data);
+              }
             }
           }
-        } catch (e) {
+          } catch {
           // offline
         }
       } catch (err) {
@@ -85,7 +123,7 @@ export function useResume(initialResumeId?: string) {
       isMounted = false;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
-  }, [initialResumeId]);
+  }, [initialResumeId, initialTemplateId]);
 
   // Persist locally + debounce save to backend
   const persist = useCallback(async (nextResume: ResumeData) => {

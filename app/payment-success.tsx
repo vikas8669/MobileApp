@@ -3,9 +3,15 @@ import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { resumeApiService } from '@/services/resume.service';
-import { markResumeUnlockedLocally } from '@/utils/resumeStorage';
+import * as WebBrowser from 'expo-web-browser';
+import {
+  setPaymentSuccessRouteActive,
+  verifyAndUnlockResumePayment,
+} from '@/services/paymentFlow.service';
+import { getPendingResumeId } from '@/utils/pendingResumePayment';
 import { Colors } from '@/constants/theme';
+
+WebBrowser.maybeCompleteAuthSession();
 
 export default function PaymentSuccessScreen() {
   const router = useRouter();
@@ -14,6 +20,8 @@ export default function PaymentSuccessScreen() {
     razorpay_order_id?: string;
     razorpay_payment_id?: string;
     razorpay_signature?: string;
+    paymentId?: string;
+    signature?: string;
     resumeId?: string;
     id?: string;
     status?: string;
@@ -26,70 +34,46 @@ export default function PaymentSuccessScreen() {
 
   useEffect(() => {
     let isMounted = true;
+    setPaymentSuccessRouteActive(true);
 
     // Expo Router can re-render this route when a deep link is delivered. A
     // payment callback must be processed once, otherwise two handlers race to
     // spend the same credit and the second one appears as a failed payment.
     if (callbackHandledRef.current) return () => {
       isMounted = false;
+      setPaymentSuccessRouteActive(false);
     };
     callbackHandledRef.current = true;
 
     async function handlePaymentCallback() {
-      const targetResumeId = params.resumeId || params.id || '';
       const orderId = params.razorpay_order_id || params.orderId || '';
-      const paymentId = params.razorpay_payment_id || '';
-      const signature = params.razorpay_signature || '';
+      const targetResumeId = params.resumeId || params.id || (await getPendingResumeId(orderId)) || '';
+      const paymentId = params.razorpay_payment_id || params.paymentId || '';
+      const signature = params.razorpay_signature || params.signature || '';
 
       try {
         if (!targetResumeId) {
           throw new Error('The payment callback did not include a resume reference.');
         }
 
-        // Never trust a query-string success value. When Razorpay supplies a
-        // signature, the server verifies it before status is checked.
-        if (orderId && paymentId && signature) {
-          const verifyResult = await resumeApiService.verifyPayment(orderId, paymentId, signature);
-          if (!verifyResult.success) {
-            throw new Error(verifyResult.message || 'The payment could not be verified.');
-          }
+        const outcome = await verifyAndUnlockResumePayment({
+          resumeId: targetResumeId,
+          orderId,
+          paymentId,
+          signature,
+          maxAttempts: 6,
+          intervalMs: 1200,
+        });
+
+        switch (outcome.status) {
+          case 'confirmed':
+            break;
+          case 'failed':
+          case 'refunded':
+          case 'pending':
+          default:
+            throw new Error(outcome.message);
         }
-
-        // A webhook can arrive just after the browser callback. Poll the
-        // authoritative server briefly instead of waiting for a 45s timeout.
-        let confirmed = false;
-        let lastMessage = 'Payment is still being confirmed by the gateway.';
-        for (let attempt = 0; attempt < 5 && !confirmed; attempt += 1) {
-          const statusResult = await resumeApiService.getPaymentStatus(targetResumeId, 8000);
-          const status = statusResult.data;
-          if (!statusResult.success || !status) {
-            lastMessage = statusResult.message || lastMessage;
-          } else {
-            const unlocked =
-              status.isAdmin ||
-              status.isFreeAdmin ||
-              status.isCurrentResumeUnlocked ||
-              status.unlockedResumeIds.includes(targetResumeId);
-
-            if (unlocked) {
-              confirmed = true;
-            } else if (status.credits > 0) {
-              const consumeResult = await resumeApiService.consumeCredit(targetResumeId);
-              if (consumeResult.success) confirmed = true;
-              else lastMessage = consumeResult.message || lastMessage;
-            }
-          }
-
-          if (!confirmed && attempt < 4) {
-            await new Promise((resolve) => setTimeout(resolve, 1000));
-          }
-        }
-
-        if (!confirmed) {
-          throw new Error(lastMessage);
-        }
-
-        await markResumeUnlockedLocally(targetResumeId);
 
         if (isMounted) {
           setSuccess(true);
@@ -122,11 +106,13 @@ export default function PaymentSuccessScreen() {
 
     return () => {
       isMounted = false;
+      setPaymentSuccessRouteActive(false);
     };
-  }, [params.id, params.orderId, params.razorpay_order_id, params.razorpay_payment_id, params.razorpay_signature, params.resumeId, router]);
+  }, [params.id, params.orderId, params.paymentId, params.razorpay_order_id, params.razorpay_payment_id, params.razorpay_signature, params.resumeId, params.signature, router]);
 
-  const handleContinue = () => {
-    const targetResumeId = params.resumeId || params.id;
+  const handleContinue = async () => {
+    const orderId = params.razorpay_order_id || params.orderId;
+    const targetResumeId = params.resumeId || params.id || (await getPendingResumeId(orderId));
     if (targetResumeId) {
       router.replace({
         pathname: '/resume/export',

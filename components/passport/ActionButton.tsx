@@ -1,5 +1,5 @@
 import React, { memo, useCallback } from "react";
-import { ActivityIndicator, Pressable, Text, View, ViewStyle } from "react-native";
+import { ActivityIndicator, Text, TouchableOpacity, View, ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
 
 interface Props {
@@ -27,61 +27,69 @@ const ActionButton = memo(function ActionButton({
     onPress();
   }, [disabled, loading, onPress]);
 
-  const getBackgroundColor = () => {
-    if (disabled) return "#cbd5e1";
-    if (variant === "secondary") return "#f1f5f9";
-    if (variant === "dark") return "#0f172a";
-    return "#2563eb";
-  };
+  const backgroundColor = disabled
+    ? "#cbd5e1"
+    : variant === "secondary"
+    ? "#f1f5f9"
+    : variant === "dark"
+    ? "#0f172a"
+    : "#4f46e5";
 
-  const getTextColor = () => {
-    if (disabled) return "white";
-    if (variant === "secondary") return "#0f172a";
-    return "#ffffff";
-  };
+  const textColor = disabled
+    ? "#ffffff"
+    : variant === "secondary"
+    ? "#0f172a"
+    : "#ffffff";
 
-  const getBorderColor = () => {
-    if (disabled) return "#94a3b8";
-    if (variant === "secondary") return "#cbd5e1";
-    if (variant === "dark") return "#1e293b";
-    return "#1d4ed8";
-  };
+  const borderColor = disabled
+    ? "#cbd5e1"
+    : variant === "secondary"
+    ? "#e2e8f0"
+    : variant === "dark"
+    ? "#0f172a"
+    : "#4338ca";
 
   return (
     <View style={containerStyle}>
-      <Pressable
+      <TouchableOpacity
+        activeOpacity={0.88}
         onPress={handlePress}
         disabled={disabled || loading}
-        style={({ pressed }) => ({
-          height: 56,
-          borderRadius: 16,
+        style={{
+          height: 52,
+          borderRadius: 14,
           borderWidth: 1,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: getBackgroundColor(),
-          borderColor: getBorderColor(),
-          opacity: pressed && !disabled ? 0.85 : 1,
+          backgroundColor,
+          borderColor,
+          paddingHorizontal: 18,
+          shadowColor: disabled ? "transparent" : "#0f172a",
+          shadowOffset: { width: 0, height: 3 },
+          shadowOpacity: disabled ? 0 : 0.12,
+          shadowRadius: 8,
           elevation: disabled ? 0 : 3,
-        })}
+        }}
       >
         {loading ? (
-          <ActivityIndicator color={getTextColor()} />
+          <ActivityIndicator color={textColor} />
         ) : (
           <>
-            {icon && <View style={{ marginRight: 8 }}>{icon}</View>}
+            {icon ? <View style={{ marginRight: 8 }}>{icon}</View> : null}
             <Text
               style={{
-                color: getTextColor(),
-                fontSize: 16,
-                fontWeight: "800",
+                color: textColor,
+                fontSize: 15,
+                fontWeight: "700",
+                letterSpacing: -0.2,
               }}
             >
-              {disabled ? "Upload Photo to Continue" : title}
+              {disabled ? "Select a photo to continue" : title}
             </Text>
           </>
         )}
-      </Pressable>
+      </TouchableOpacity>
     </View>
   );
 });

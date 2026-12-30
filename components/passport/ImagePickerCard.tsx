@@ -1,5 +1,6 @@
 import React, { memo, useCallback } from "react";
-import { Image, Pressable, Text, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
+import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 
@@ -34,161 +35,210 @@ const ImagePickerCard = memo(function ImagePickerCard({
   }, [onClearImage]);
 
   return (
-    <View className="mx-5 mt-4">
+    <View style={{ marginHorizontal: 16, marginTop: 12 }}>
       {imageUri ? (
-        /* Image Selected Preview Card */
-        <View className="bg-white rounded-3xl p-4 border border-slate-200 shadow-sm">
+        <View
+          style={{
+            backgroundColor: "#ffffff",
+            borderRadius: 20,
+            padding: 14,
+            borderWidth: 1,
+            borderColor: "#e2e8f0",
+          }}
+        >
           <View
-            style={{ width: "100%", height: 260 }}
-            className="rounded-2xl overflow-hidden bg-slate-900 relative items-center justify-center border border-slate-300"
+            style={{
+              width: "100%",
+              height: 240,
+              borderRadius: 14,
+              overflow: "hidden",
+              backgroundColor: "#0f172a",
+              position: "relative",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
           >
             <Image
               source={{ uri: imageUri }}
               style={{ width: "100%", height: "100%" }}
-              resizeMode="contain"
+              contentFit="contain"
+              cachePolicy="memory-disk"
+              transition={0}
+              recyclingKey={imageUri}
             />
 
-            {/* Remove / Clear Overlay Button Top Right */}
             {onClearImage && (
-              <View className="absolute top-3 right-3 z-10">
-                <Pressable
-                  onPress={handleClear}
-                  style={({ pressed }) => ({
-                    backgroundColor: "#ef4444",
-                    paddingHorizontal: 14,
-                    paddingVertical: 8,
-                    borderRadius: 999,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    shadowColor: "#000",
-                    shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.3,
-                    shadowRadius: 3,
-                    elevation: 4,
-                    opacity: pressed ? 0.8 : 1,
-                  })}
-                >
-                  <Ionicons name="trash-outline" size={16} color="white" />
-                  <Text style={{ color: "#ffffff", fontSize: 13, fontWeight: "700", marginLeft: 4 }}>
-                    Remove
-                  </Text>
-                </Pressable>
-              </View>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={handleClear}
+                style={{
+                  position: "absolute",
+                  top: 10,
+                  right: 10,
+                  backgroundColor: "rgba(15, 23, 42, 0.78)",
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 999,
+                  flexDirection: "row",
+                  alignItems: "center",
+                }}
+              >
+                <Ionicons name="close" size={14} color="#ffffff" />
+                <Text style={{ color: "#ffffff", fontSize: 12, fontWeight: "700", marginLeft: 4 }}>
+                  Remove
+                </Text>
+              </TouchableOpacity>
             )}
           </View>
 
-          {/* Change Photo Action Bar */}
-          <View className="flex-row gap-3 mt-4">
-            <Pressable
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
+            <TouchableOpacity
+              activeOpacity={0.85}
               onPress={handleGallery}
-              style={({ pressed }) => ({
+              style={{
                 flex: 1,
-                paddingVertical: 14,
-                paddingHorizontal: 12,
-                borderRadius: 14,
-                backgroundColor: "#2563eb",
+                paddingVertical: 12,
+                borderRadius: 12,
+                backgroundColor: "#eef2ff",
+                borderWidth: 1,
+                borderColor: "#c7d2fe",
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "center",
-                opacity: pressed ? 0.85 : 1,
-              })}
+              }}
             >
-              <Ionicons name="images-outline" size={20} color="white" />
-              <Text style={{ color: "#ffffff", fontSize: 14, fontWeight: "700", marginLeft: 8 }}>
-                Change Photo
+              <Ionicons name="images-outline" size={17} color="#4338ca" />
+              <Text style={{ color: "#4338ca", fontSize: 13, fontWeight: "700", marginLeft: 6 }}>
+                Replace Photo
               </Text>
-            </Pressable>
+            </TouchableOpacity>
 
-            <Pressable
+            <TouchableOpacity
+              activeOpacity={0.85}
               onPress={handleCamera}
-              style={({ pressed }) => ({
+              style={{
                 flex: 1,
-                paddingVertical: 14,
-                paddingHorizontal: 12,
-                borderRadius: 14,
-                backgroundColor: "#16a34a",
+                paddingVertical: 12,
+                borderRadius: 12,
+                backgroundColor: "#f1f5f9",
+                borderWidth: 1,
+                borderColor: "#e2e8f0",
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "center",
-                opacity: pressed ? 0.85 : 1,
-              })}
+              }}
             >
-              <Ionicons name="camera-outline" size={20} color="white" />
-              <Text style={{ color: "#ffffff", fontSize: 14, fontWeight: "700", marginLeft: 8 }}>
-                Retake Camera
+              <Ionicons name="camera-outline" size={17} color="#0f172a" />
+              <Text style={{ color: "#0f172a", fontSize: 13, fontWeight: "700", marginLeft: 6 }}>
+                Retake
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           </View>
         </View>
       ) : (
-        /* Empty Upload Choice State */
-        <View className="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
-          {/* Main Clickable Upload Card - Automatically opens Gallery */}
-          <Pressable
+        /* SaaS Upload Dropzone */
+        <View
+          style={{
+            backgroundColor: "#ffffff",
+            borderRadius: 20,
+            padding: 16,
+            borderWidth: 1,
+            borderColor: "#e2e8f0",
+            shadowColor: "#0f172a",
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.04,
+            shadowRadius: 8,
+            elevation: 2,
+          }}
+        >
+          <TouchableOpacity
+            activeOpacity={0.85}
             onPress={handleGallery}
-            style={({ pressed }) => ({
-              opacity: pressed ? 0.85 : 1,
-            })}
-            className="items-center mb-5 p-5 rounded-2xl bg-blue-50/60 border-2 border-dashed border-blue-300 active:bg-blue-100/50"
+            style={{
+              alignItems: "center",
+              marginBottom: 14,
+              paddingVertical: 24,
+              paddingHorizontal: 16,
+              borderRadius: 16,
+              backgroundColor: "#f8fafc",
+              borderWidth: 1.5,
+              borderStyle: "dashed",
+              borderColor: "#cbd5e1",
+            }}
           >
-            <View className="w-16 h-16 rounded-full bg-blue-600 items-center justify-center mb-3 shadow-md">
-              <Ionicons name="cloud-upload-outline" size={32} color="#ffffff" />
+            <View
+              style={{
+                width: 54,
+                height: 54,
+                borderRadius: 16,
+                backgroundColor: "#eef2ff",
+                borderWidth: 1,
+                borderColor: "#c7d2fe",
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: 12,
+              }}
+            >
+              <Ionicons name="cloud-upload-outline" size={26} color="#4f46e5" />
             </View>
-            <Text className="text-xl font-extrabold text-slate-900">Upload Passport Photo</Text>
-            <Text className="text-xs font-bold text-blue-600 text-center mt-1">
-              Tap here to automatically select photo from Gallery 📱
+            <Text style={{ fontSize: 16, fontWeight: "700", color: "#0f172a" }}>
+              Select Portrait Photo
             </Text>
-          </Pressable>
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: "500",
+                color: "#64748b",
+                textAlign: "center",
+                marginTop: 4,
+              }}
+            >
+              Upload from gallery to crop, zoom & align instantly
+            </Text>
+          </TouchableOpacity>
 
-          {/* Gallery (Blue) & Camera (Green) Side-by-Side Buttons */}
-          <View className="flex-row gap-3">
-            {/* Gallery Option */}
-            <Pressable
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <TouchableOpacity
+              activeOpacity={0.88}
               onPress={handleGallery}
-              style={({ pressed }) => ({
+              style={{
                 flex: 1,
-                backgroundColor: "#2563eb",
-                paddingVertical: 14,
+                backgroundColor: "#4f46e5",
+                paddingVertical: 13,
                 paddingHorizontal: 12,
-                borderRadius: 16,
+                borderRadius: 12,
+                flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "center",
-                elevation: 3,
-                opacity: pressed ? 0.85 : 1,
-              })}
+              }}
             >
-              <Ionicons name="images-outline" size={24} color="white" />
-              <Text style={{ color: "#ffffff", fontSize: 15, fontWeight: "700", marginTop: 4 }}>
-                Gallery
+              <Ionicons name="images-outline" size={18} color="#ffffff" />
+              <Text style={{ color: "#ffffff", fontSize: 13.5, fontWeight: "700", marginLeft: 7 }}>
+                Photo Library
               </Text>
-              <Text style={{ color: "#2563EB", fontSize: 11, fontWeight: "600", marginTop: 1 }}>
-                Choose Existing
-              </Text>
-            </Pressable>
+            </TouchableOpacity>
 
-            {/* Camera Option */}
-            <Pressable
+            <TouchableOpacity
+              activeOpacity={0.85}
               onPress={handleCamera}
-              style={({ pressed }) => ({
+              style={{
                 flex: 1,
-                backgroundColor: "#16a34a",
-                paddingVertical: 14,
+                backgroundColor: "#f1f5f9",
+                borderWidth: 1,
+                borderColor: "#e2e8f0",
+                paddingVertical: 13,
                 paddingHorizontal: 12,
-                borderRadius: 16,
+                borderRadius: 12,
+                flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "center",
-                elevation: 3,
-                opacity: pressed ? 0.85 : 1,
-              })}
+              }}
             >
-              <Ionicons name="camera-outline" size={24} color="white" />
-              <Text style={{ color: "#ffffff", fontSize: 15, fontWeight: "700", marginTop: 4 }}>
+              <Ionicons name="camera-outline" size={18} color="#0f172a" />
+              <Text style={{ color: "#0f172a", fontSize: 13.5, fontWeight: "700", marginLeft: 7 }}>
                 Camera
               </Text>
-              <Text style={{ color: "#22C55E", fontSize: 11, fontWeight: "600", marginTop: 1 }}>
-                Take New Photo
-              </Text>
-            </Pressable>
+            </TouchableOpacity>
           </View>
         </View>
       )}

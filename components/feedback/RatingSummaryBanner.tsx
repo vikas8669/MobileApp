@@ -8,67 +8,87 @@ interface Props {
 }
 
 const RatingSummaryBanner = memo(function RatingSummaryBanner({ data }: Props) {
-  // Use correct backend field names: averageRating, totalCount
-  const avg   = data.averageRating ?? 0;
+  const avg = data.averageRating ?? 0;
   const total = data.totalCount ?? 0;
   const stars = useMemo(() => Math.round(avg), [avg]);
-  const pct   = useMemo(() => ((avg / 5) * 100).toFixed(0), [avg]);
+  const pct = useMemo(() => Math.min(100, Math.max(0, (avg / 5) * 100)).toFixed(0), [avg]);
 
   return (
-    <View style={{
-      backgroundColor: "#fff",
-      borderRadius: 20,
-      padding: 20,
-      marginBottom: 20,
-      borderWidth: 1,
-      borderColor: "#e5e7eb",
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 18,
-      shadowColor: "#000",
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.06,
-      shadowRadius: 10,
-      elevation: 3,
-    }}>
-      {/* Big score circle */}
-      <View style={{
-        width: 80,
-        height: 80,
-        borderRadius: 999,
-        backgroundColor: "#111",
+    <View
+      style={{
+        backgroundColor: "#ffffff",
+        borderRadius: 20,
+        padding: 18,
+        marginBottom: 18,
+        borderWidth: 1,
+        borderColor: "#e2e8f0",
+        flexDirection: "row",
         alignItems: "center",
-        justifyContent: "center",
-      }}>
-        <Text style={{ color: "#fff", fontSize: 26, fontWeight: "900" }}>
+        gap: 16,
+        shadowColor: "#0f172a",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.04,
+        shadowRadius: 8,
+        elevation: 2,
+      }}
+    >
+      {/* Score Pill */}
+      <View
+        style={{
+          width: 78,
+          height: 78,
+          borderRadius: 20,
+          backgroundColor: "#0f172a",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Text style={{ color: "#ffffff", fontSize: 25, fontWeight: "800" }}>
           {avg.toFixed(1)}
         </Text>
-        <Text style={{ color: "#aaa", fontSize: 10, fontWeight: "700" }}>/ 5.0</Text>
+        <Text style={{ color: "#94a3b8", fontSize: 10.5, fontWeight: "700" }}>
+          out of 5
+        </Text>
       </View>
 
-      {/* Right column */}
+      {/* Breakdown */}
       <View style={{ flex: 1 }}>
-        <Text style={{ color: "#111", fontSize: 15, fontWeight: "800", marginBottom: 6 }}>
-          Overall Rating
+        <Text style={{ color: "#0f172a", fontSize: 15, fontWeight: "800", marginBottom: 5 }}>
+          Community Rating
         </Text>
 
-        {/* Star row */}
-        <View style={{ flexDirection: "row", gap: 2, marginBottom: 8 }}>
+        <View style={{ flexDirection: "row", gap: 3, marginBottom: 8 }}>
           {Array.from({ length: 5 }).map((_, i) => (
-            <Text key={i} style={{ fontSize: 18, color: i < stars ? "#111" : "#d1d5db" }}>
-              {i < stars ? "★" : "☆"}
-            </Text>
+            <Ionicons
+              key={i}
+              name={i < stars ? "star" : "star-outline"}
+              size={16}
+              color={i < stars ? "#f59e0b" : "#cbd5e1"}
+            />
           ))}
         </View>
 
-        {/* Progress bar */}
-        <View style={{ backgroundColor: "#f3f4f6", height: 6, borderRadius: 999, overflow: "hidden" }}>
-          <View style={{ width: `${pct}%` as any, height: "100%", backgroundColor: "#111", borderRadius: 999 }} />
+        <View
+          style={{
+            backgroundColor: "#f1f5f9",
+            height: 6,
+            borderRadius: 999,
+            overflow: "hidden",
+          }}
+        >
+          <View
+            style={{
+              width: `${pct}%` as any,
+              height: "100%",
+              backgroundColor: "#4f46e5",
+              borderRadius: 999,
+            }}
+          />
         </View>
 
         <View style={{ flexDirection: "row", alignItems: "center", marginTop: 7 }}>
-          <Ionicons name="people-outline" size={13} color="#6b7280" />
-          <Text style={{ color: "#6b7280", fontSize: 12, fontWeight: "600", marginLeft: 5 }}>
+          <Ionicons name="people-outline" size={13} color="#64748b" />
+          <Text style={{ color: "#64748b", fontSize: 12, fontWeight: "600", marginLeft: 5 }}>
             Based on {total} review{total !== 1 ? "s" : ""}
           </Text>
         </View>

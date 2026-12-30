@@ -1,23 +1,23 @@
-import React, { useState, useEffect } from 'react';
+import React, { useRef, useState } from 'react';
 import {
-  View,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StatusBar,
   Text,
   TextInput,
   TouchableOpacity,
-  SafeAreaView,
-  ScrollView,
-  ActivityIndicator,
-  Alert,
-  StatusBar,
-  Modal,
-  KeyboardAvoidingView,
-  Platform,
-  Keyboard,
+  View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { GoogleIcon } from '@/components/common/GoogleIcon';
+import { useKeyboardState } from '@/hooks/useKeyboardState';
 import { authService } from '@/services/auth.service';
 import { googleAuthService } from '@/services/googleAuth.service';
 
@@ -25,7 +25,18 @@ export default function LoginScreen() {
   const router = useRouter();
   const { redirectTo } = useLocalSearchParams<{ redirectTo?: string }>();
 
-  const finishAuthentication = () => {
+  const markOnboardingDone = async () => {
+    try {
+      if (Platform.OS === 'web') {
+        localStorage.setItem('onboarding_completed', 'true');
+      } else {
+        await SecureStore.setItemAsync('onboarding_completed', 'true');
+      }
+    } catch {}
+  };
+
+  const finishAuthentication = async () => {
+    await markOnboardingDone();
     if (redirectTo && redirectTo.startsWith('/')) {
       router.replace(redirectTo as any);
       return;
@@ -34,39 +45,21 @@ export default function LoginScreen() {
     else router.replace('/(tap)');
   };
 
-  // Form State
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [focusedInput, setFocusedInput] = useState<string | null>(null);
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const { keyboardVisible } = useKeyboardState();
 
-  useEffect(() => {
-    const showSub = Keyboard.addListener(
-      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
-      () => setKeyboardVisible(true)
-    );
-    const hideSub = Keyboard.addListener(
-      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
-      () => setKeyboardVisible(false)
-    );
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
-
-  // Google Sign-In State
   const [showGoogleModal, setShowGoogleModal] = useState(false);
   const [googleName, setGoogleName] = useState('');
   const [googleEmail, setGoogleEmail] = useState('');
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
 
-  // Loading & Faster Retry State
   const [isLoading, setIsLoading] = useState(false);
   const [retryAttempt, setRetryAttempt] = useState(0);
 
-  // Form Validation
   const validateForm = () => {
     const errs: { email?: string; password?: string } = {};
 
@@ -86,7 +79,6 @@ export default function LoginScreen() {
     return Object.keys(errs).length === 0;
   };
 
-  // Login Handler with Backend Integration
   const handleLogin = async (retryCount = 0) => {
     if (!validateForm() && retryCount === 0) return;
 
@@ -99,7 +91,7 @@ export default function LoginScreen() {
       if (res.success) {
         await SecureStore.setItemAsync('login_type', 'manual');
         setIsLoading(false);
-        Alert.alert('Welcome Back!', 'Logged in successfully!');
+        Alert.alert('Welcome Back!', 'Logged in successfully.');
         finishAuthentication();
       } else {
         if (retryCount < 1) {
@@ -108,16 +100,21 @@ export default function LoginScreen() {
           }, 800);
         } else {
           setIsLoading(false);
-          Alert.alert('Login Failed', res.message || 'Invalid credentials or backend connection error.');
+          Alert.alert(
+            'Login Failed',
+            res.message || 'Invalid credentials or connection error.'
+          );
         }
       }
     } catch (err: any) {
       setIsLoading(false);
-      Alert.alert('Login Error', err.message || 'Network request failed. Please check connection.');
+      Alert.alert(
+        'Login Error',
+        err.message || 'Network request failed. Please check connection.'
+      );
     }
   };
 
-  // Google Sign-In Handler
   const handleGoogleLogin = async () => {
     setIsLoading(true);
 
@@ -125,7 +122,10 @@ export default function LoginScreen() {
       const res = await googleAuthService.promptGoogleLogin();
       if (res.success && res.user) {
         setIsLoading(false);
-        Alert.alert('Google Sign-In Success', `Logged in as ${res.user.name} (${res.user.email})!`);
+        Alert.alert(
+          'Google Sign-In Success',
+          `Logged in as ${res.user.name} (${res.user.email}).`
+        );
         finishAuthentication();
         return;
       }
@@ -133,7 +133,8 @@ export default function LoginScreen() {
       setIsLoading(false);
       Alert.alert(
         'Google Sign-In',
-        res.error || 'Google Play Services is not available in Expo Go. Would you like to sign in directly with your Google account?',
+        res.error ||
+          'Google Play Services is unavailable here. Would you like to sign in with your Google email?',
         [
           { text: 'Cancel', style: 'cancel' },
           {
@@ -161,19 +162,21 @@ export default function LoginScreen() {
         email: googleEmail.trim(),
       });
       setIsLoading(false);
-      Alert.alert('Welcome Back!', `Signed in as ${user.name} (${user.email})!`);
+      Alert.alert('Welcome Back!', `Signed in as ${user.name} (${user.email}).`);
       finishAuthentication();
     } catch (e: any) {
       setIsLoading(false);
-      Alert.alert('Sign-In Error', e.message || 'Failed to sign in with Google account.');
+      Alert.alert(
+        'Sign-In Error',
+        e.message || 'Failed to sign in with Google account.'
+      );
     }
   };
 
-  // Skip for Now (Guest Mode)
   const handleSkip = () => {
     Alert.alert(
       'Guest Mode',
-      'Continuing in Guest Mode. You can log in anytime from Profile.',
+      'Continuing in Guest Mode. You can sign in anytime from Profile.',
       [
         {
           text: 'Continue to Studio',
@@ -183,103 +186,189 @@ export default function LoginScreen() {
     );
   };
 
+  const getInputBorderColor = (field: 'email' | 'password') => {
+    if (errors[field]) return '#ef4444';
+    if (focusedInput === field) return '#4f46e5';
+    return '#e2e8f0';
+  };
+
+  const getInputBgColor = (field: 'email' | 'password') => {
+    if (errors[field]) return '#fef2f2';
+    if (focusedInput === field) return '#ffffff';
+    return '#f8fafc';
+  };
+
   return (
-    <SafeAreaView className="flex-1 bg-white">
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#f8fafc' }}>
       <Stack.Screen options={{ headerShown: false }} />
       <StatusBar barStyle="dark-content" />
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
       >
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={{
             flexGrow: 1,
             justifyContent: keyboardVisible ? 'flex-start' : 'center',
-            paddingVertical: keyboardVisible ? 12 : 20,
+            paddingHorizontal: 20,
+            paddingTop: keyboardVisible ? 16 : 28,
+            paddingBottom: keyboardVisible ? 44 : 28,
           }}
+          automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
         >
-          <View className="px-6 py-4 w-full max-w-md self-center">
-            {/* Header Section */}
-            <View className="items-center mb-4">
-              <View className="w-14 h-14 rounded-2xl bg-blue-50 border border-blue-100 justify-center items-center mb-2 shadow-sm">
-                <Ionicons name="sparkles" size={28} color="#2563EB" />
+          <View style={{ width: '100%', maxWidth: 420, alignSelf: 'center' }}>
+            {/* Brand Header */}
+            <View style={{ alignItems: 'center', marginBottom: 22 }}>
+              <View
+                style={{
+                  width: 54,
+                  height: 54,
+                  borderRadius: 16,
+                  backgroundColor: '#eef2ff',
+                  borderWidth: 1,
+                  borderColor: '#c7d2fe',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginBottom: 12,
+                }}
+              >
+                <Ionicons name="sparkles" size={26} color="#4f46e5" />
               </View>
 
-              <Text className="text-2xl font-black text-slate-900 text-center tracking-tight">
-                PrintPix Studio
+              <Text
+                style={{
+                  fontSize: 24,
+                  fontWeight: '800',
+                  color: '#0f172a',
+                  letterSpacing: -0.5,
+                  textAlign: 'center',
+                }}
+              >
+                Welcome back
               </Text>
-              <Text className="text-xs text-blue-600 font-bold uppercase tracking-widest text-center mt-0.5">
-                Professional AI & Passport Resizer
+              <Text
+                style={{
+                  fontSize: 13.5,
+                  fontWeight: '500',
+                  color: '#64748b',
+                  textAlign: 'center',
+                  marginTop: 4,
+                }}
+              >
+                Sign in to sync your passport sheets, resumes & history
               </Text>
             </View>
 
-            {/* Form Body */}
-            <View className="gap-3.5">
-              {/* Saved History Banner */}
-              <View className="bg-blue-50 border border-blue-200/80 rounded-2xl p-3 flex-row items-center gap-3">
-                <Ionicons name="time" size={20} color="#2563EB" />
-                <View className="flex-1">
-                  <Text className="text-xs font-extrabold text-blue-900">
-                    Save Project History
-                  </Text>
-                  <Text className="text-[11px] text-blue-700 mt-0.5 leading-tight font-medium">
-                    Log in to automatically save your edited photos & A4 print layouts.
-                  </Text>
-                </View>
-              </View>
-
+            {/* Main Elevated Auth Card */}
+            <View
+              style={{
+                backgroundColor: '#ffffff',
+                borderRadius: 22,
+                padding: 20,
+                borderWidth: 1,
+                borderColor: '#e2e8f0',
+                shadowColor: '#0f172a',
+                shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: 0.05,
+                shadowRadius: 12,
+                elevation: 3,
+              }}
+            >
               {/* Google Sign-In Button */}
               <TouchableOpacity
-                activeOpacity={0.8}
+                activeOpacity={0.85}
                 onPress={handleGoogleLogin}
                 disabled={isLoading}
-                className="w-full py-3 bg-slate-50 border border-slate-200 rounded-2xl flex-row justify-center items-center gap-3 shadow-sm active:bg-slate-100"
+                style={{
+                  height: 48,
+                  backgroundColor: '#ffffff',
+                  borderWidth: 1,
+                  borderColor: '#e2e8f0',
+                  borderRadius: 14,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 10,
+                }}
               >
                 <GoogleIcon size={18} />
-                <Text className="text-slate-900 font-black text-sm">
+                <Text style={{ fontSize: 14, fontWeight: '700', color: '#0f172a' }}>
                   Continue with Google
                 </Text>
               </TouchableOpacity>
 
               {/* Divider */}
-              <View className="flex-row items-center my-0.5 gap-3">
-                <View className="flex-1 h-px bg-slate-200" />
-                <Text className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  marginVertical: 18,
+                  gap: 12,
+                }}
+              >
+                <View style={{ flex: 1, height: 1, backgroundColor: '#e2e8f0' }} />
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontWeight: '700',
+                    color: '#94a3b8',
+                    textTransform: 'uppercase',
+                    letterSpacing: 0.8,
+                  }}
+                >
                   or sign in with email
                 </Text>
-                <View className="flex-1 h-px bg-slate-200" />
+                <View style={{ flex: 1, height: 1, backgroundColor: '#e2e8f0' }} />
               </View>
 
-              {/* Email Field with Active Ring Border */}
-              <View>
-                <Text className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+              {/* Email Field */}
+              <View style={{ marginBottom: 14 }}>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '700',
+                    color: '#334155',
+                    marginBottom: 6,
+                  }}
+                >
                   Email Address
                 </Text>
                 <View
-                  className={`flex-row items-center px-4 py-3 rounded-2xl border-2 ${
-                    errors.email
-                      ? 'border-red-500 bg-red-50/20'
-                      : focusedInput === 'email'
-                      ? 'border-blue-600 bg-blue-50/30'
-                      : 'border-slate-200 bg-slate-50'
-                  }`}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    height: 48,
+                    paddingHorizontal: 14,
+                    borderRadius: 12,
+                    borderWidth: 1.5,
+                    borderColor: getInputBorderColor('email'),
+                    backgroundColor: getInputBgColor('email'),
+                  }}
                 >
                   <Ionicons
                     name="mail-outline"
                     size={18}
-                    color={errors.email ? '#EF4444' : focusedInput === 'email' ? '#2563EB' : '#64748B'}
-                    className="mr-2"
+                    color={
+                      errors.email
+                        ? '#ef4444'
+                        : focusedInput === 'email'
+                        ? '#4f46e5'
+                        : '#64748b'
+                    }
+                    style={{ marginRight: 10 }}
                   />
                   <TextInput
                     keyboardType="email-address"
                     autoCapitalize="none"
+                    autoCorrect={false}
                     placeholder="you@example.com"
-                    placeholderTextColor="#94A3B8"
+                    placeholderTextColor="#94a3b8"
                     value={email}
                     onFocus={() => setFocusedInput('email')}
                     onBlur={() => setFocusedInput(null)}
@@ -287,46 +376,74 @@ export default function LoginScreen() {
                       setEmail(val);
                       if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
                     }}
-                    className="flex-1 text-slate-900 font-semibold text-sm p-0"
+                    style={{
+                      flex: 1,
+                      color: '#0f172a',
+                      fontSize: 14,
+                      fontWeight: '600',
+                      padding: 0,
+                    }}
                   />
                 </View>
-                {errors.email && (
-                  <Text className="text-xs text-red-500 font-bold mt-1 ml-1">
+                {errors.email ? (
+                  <Text style={{ fontSize: 11.5, color: '#dc2626', fontWeight: '600', marginTop: 5 }}>
                     {errors.email}
                   </Text>
-                )}
+                ) : null}
               </View>
 
-              {/* Password Field with Active Ring Border */}
-              <View>
-                <View className="flex-row justify-between items-center mb-1">
-                  <Text className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+              {/* Password Field */}
+              <View style={{ marginBottom: 16 }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: 6,
+                  }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>
                     Password
                   </Text>
-                  <TouchableOpacity onPress={() => Alert.alert('Notice', 'This feature coming soon')}>
-                    <Text className="text-xs font-bold text-blue-600">Forgot Password?</Text>
+                  <TouchableOpacity
+                    onPress={() =>
+                      Alert.alert('Coming Soon', 'Forgot Password feature is coming soon!')
+                    }
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#4f46e5' }}>
+                      Forgot Password?
+                    </Text>
                   </TouchableOpacity>
                 </View>
 
                 <View
-                  className={`flex-row items-center px-4 py-3 rounded-2xl border-2 ${
-                    errors.password
-                      ? 'border-red-500 bg-red-50/20'
-                      : focusedInput === 'password'
-                      ? 'border-blue-600 bg-blue-50/30'
-                      : 'border-slate-200 bg-slate-50'
-                  }`}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    height: 48,
+                    paddingHorizontal: 14,
+                    borderRadius: 12,
+                    borderWidth: 1.5,
+                    borderColor: getInputBorderColor('password'),
+                    backgroundColor: getInputBgColor('password'),
+                  }}
                 >
                   <Ionicons
                     name="lock-closed-outline"
                     size={18}
-                    color={errors.password ? '#EF4444' : focusedInput === 'password' ? '#2563EB' : '#64748B'}
-                    className="mr-2"
+                    color={
+                      errors.password
+                        ? '#ef4444'
+                        : focusedInput === 'password'
+                        ? '#4f46e5'
+                        : '#64748b'
+                    }
+                    style={{ marginRight: 10 }}
                   />
                   <TextInput
                     secureTextEntry={!showPassword}
-                    placeholder="••••••••"
-                    placeholderTextColor="#94A3B8"
+                    placeholder="Enter your password"
+                    placeholderTextColor="#94a3b8"
                     value={password}
                     onFocus={() => setFocusedInput('password')}
                     onBlur={() => setFocusedInput(null)}
@@ -334,126 +451,254 @@ export default function LoginScreen() {
                       setPassword(val);
                       if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
                     }}
-                    className="flex-1 text-slate-900 font-semibold text-sm p-0"
+                    style={{
+                      flex: 1,
+                      color: '#0f172a',
+                      fontSize: 14,
+                      fontWeight: '600',
+                      padding: 0,
+                    }}
                   />
-                  <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+                  <TouchableOpacity
+                    onPress={() => setShowPassword(!showPassword)}
+                    hitSlop={8}
+                  >
                     <Ionicons
                       name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                      size={18}
-                      color={focusedInput === 'password' ? '#2563EB' : '#64748B'}
+                      size={19}
+                      color={focusedInput === 'password' ? '#4f46e5' : '#64748b'}
                     />
                   </TouchableOpacity>
                 </View>
-                {errors.password && (
-                  <Text className="text-xs text-red-500 font-bold mt-1 ml-1">
+                {errors.password ? (
+                  <Text style={{ fontSize: 11.5, color: '#dc2626', fontWeight: '600', marginTop: 5 }}>
                     {errors.password}
                   </Text>
-                )}
+                ) : null}
               </View>
 
-              {/* Faster Retry Progress Banner */}
-              {isLoading && retryAttempt > 0 && (
-                <View className="bg-blue-50 border border-blue-200 p-2.5 rounded-xl flex-row items-center gap-2">
-                  <ActivityIndicator size="small" color="#2563EB" />
-                  <Text className="text-xs font-bold text-blue-800">
-                    Faster Retry active (Attempt {retryAttempt + 1}/3)...
+              {/* Retry Notice */}
+              {isLoading && retryAttempt > 0 ? (
+                <View
+                  style={{
+                    backgroundColor: '#eef2ff',
+                    borderWidth: 1,
+                    borderColor: '#c7d2fe',
+                    padding: 10,
+                    borderRadius: 12,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 8,
+                    marginBottom: 14,
+                  }}
+                >
+                  <ActivityIndicator size="small" color="#4f46e5" />
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#4338ca' }}>
+                    Reconnecting (Attempt {retryAttempt + 1}/2)...
                   </Text>
                 </View>
-              )}
+              ) : null}
 
-              {/* Login CTA Button */}
+              {/* Sign In CTA */}
               <TouchableOpacity
-                activeOpacity={0.85}
+                activeOpacity={0.88}
                 onPress={() => handleLogin(0)}
                 disabled={isLoading}
-                className="w-full py-3.5 bg-blue-600 rounded-2xl flex-row justify-center items-center gap-2 shadow-lg shadow-blue-500/30 mt-1"
+                style={{
+                  height: 50,
+                  backgroundColor: '#4f46e5',
+                  borderRadius: 14,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  shadowColor: '#4f46e5',
+                  shadowOffset: { width: 0, height: 4 },
+                  shadowOpacity: 0.22,
+                  shadowRadius: 8,
+                  elevation: 3,
+                }}
               >
                 {isLoading ? (
-                  <ActivityIndicator color="#FFF" />
+                  <ActivityIndicator color="#ffffff" />
                 ) : (
                   <>
-                    <Text className="text-white font-black text-base">Sign In</Text>
-                    <Ionicons name="arrow-forward" size={18} color="#FFF" />
+                    <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '700' }}>
+                      Sign In
+                    </Text>
+                    <Ionicons name="arrow-forward" size={17} color="#ffffff" />
                   </>
                 )}
               </TouchableOpacity>
             </View>
 
-            {/* Centered Bottom Footer Options */}
-            <View className="items-center gap-2 mt-5">
-              <View className="flex-row justify-center items-center gap-1.5">
-                <Text className="text-xs text-slate-500 font-semibold">
+            {/* Footer */}
+            <View style={{ alignItems: 'center', marginTop: 20, gap: 12 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                <Text style={{ fontSize: 13, color: '#64748b', fontWeight: '500' }}>
                   Don&apos;t have an account?
                 </Text>
                 <TouchableOpacity
-                  onPress={() => router.push({ pathname: '/signup', params: redirectTo ? { redirectTo } : {} })}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/signup',
+                      params: redirectTo ? { redirectTo } : {},
+                    })
+                  }
                 >
-                  <Text className="text-xs font-black text-blue-600">Create Account</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#4f46e5' }}>
+                    Create Account
+                  </Text>
                 </TouchableOpacity>
               </View>
 
-              {/* Clean Bottom Skip / Guest Button */}
               <TouchableOpacity
+                activeOpacity={0.8}
                 onPress={handleSkip}
-                className="mt-0.5 px-4 py-2 rounded-full bg-slate-100 border border-slate-200/80 active:opacity-70 flex-row items-center gap-1.5"
+                style={{
+                  paddingHorizontal: 16,
+                  paddingVertical: 9,
+                  borderRadius: 999,
+                  backgroundColor: '#ffffff',
+                  borderWidth: 1,
+                  borderColor: '#e2e8f0',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
               >
-                <Text className="text-xs font-bold text-slate-600">Skip for Now • Continue as Guest</Text>
-                <Ionicons name="arrow-forward" size={12} color="#475569" />
+                <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#475569' }}>
+                  Continue as Guest
+                </Text>
+                <Ionicons name="arrow-forward" size={13} color="#64748b" />
               </TouchableOpacity>
             </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Real Google Account Entry Modal */}
+      {/* Google Account Entry Modal */}
       <Modal visible={showGoogleModal} transparent animationType="fade">
-        <View className="flex-1 bg-black/50 justify-center items-center px-6">
-          <View className="bg-white rounded-3xl p-6 w-full max-w-sm border border-slate-200 shadow-2xl">
-            <View className="flex-row justify-between items-center mb-2">
-              <View className="flex-row items-center gap-2">
-                <GoogleIcon size={22} />
-                <Text className="text-base font-black text-slate-900">Google Account</Text>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(15,23,42,0.55)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            paddingHorizontal: 20,
+          }}
+        >
+          <View
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: 22,
+              padding: 22,
+              width: '100%',
+              maxWidth: 380,
+              borderWidth: 1,
+              borderColor: '#e2e8f0',
+            }}
+          >
+            <View
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 6,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <GoogleIcon size={20} />
+                <Text style={{ fontSize: 16, fontWeight: '800', color: '#0f172a' }}>
+                  Google Account
+                </Text>
               </View>
               <TouchableOpacity onPress={() => setShowGoogleModal(false)}>
-                <Ionicons name="close" size={20} color="#64748B" />
+                <Ionicons name="close" size={20} color="#64748b" />
               </TouchableOpacity>
             </View>
 
-            <Text className="text-xs text-slate-500 mb-4 font-medium">
-              Enter your real Google Account credentials to link your account.
+            <Text style={{ fontSize: 12.5, color: '#64748b', marginBottom: 16, lineHeight: 18 }}>
+              Enter your Google display name and email to continue.
             </Text>
 
-            <Text className="text-xs font-bold text-slate-700 mb-1">Google Display Name</Text>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6 }}>
+              Display Name
+            </Text>
             <TextInput
               value={googleName}
               onChangeText={setGoogleName}
               placeholder="e.g. Vikas Yadav"
-              className="bg-slate-50 px-3.5 py-3 rounded-xl border border-slate-200 text-sm font-semibold mb-3 text-slate-900"
+              placeholderTextColor="#94a3b8"
+              style={{
+                backgroundColor: '#f8fafc',
+                paddingHorizontal: 14,
+                height: 46,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#e2e8f0',
+                fontSize: 14,
+                fontWeight: '600',
+                color: '#0f172a',
+                marginBottom: 12,
+              }}
             />
 
-            <Text className="text-xs font-bold text-slate-700 mb-1">Google Email Address</Text>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6 }}>
+              Google Email Address
+            </Text>
             <TextInput
               keyboardType="email-address"
               autoCapitalize="none"
               value={googleEmail}
               onChangeText={setGoogleEmail}
               placeholder="name@gmail.com"
-              className="bg-slate-50 px-3.5 py-3 rounded-xl border border-slate-200 text-sm font-semibold mb-5 text-slate-900"
+              placeholderTextColor="#94a3b8"
+              style={{
+                backgroundColor: '#f8fafc',
+                paddingHorizontal: 14,
+                height: 46,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#e2e8f0',
+                fontSize: 14,
+                fontWeight: '600',
+                color: '#0f172a',
+                marginBottom: 18,
+              }}
             />
 
-            <View className="flex-row gap-2">
+            <View style={{ flexDirection: 'row', gap: 10 }}>
               <TouchableOpacity
                 onPress={() => setShowGoogleModal(false)}
-                className="flex-1 py-3.5 rounded-xl bg-slate-100 items-center"
+                style={{
+                  flex: 1,
+                  height: 46,
+                  borderRadius: 12,
+                  backgroundColor: '#f1f5f9',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
               >
-                <Text className="text-xs font-bold text-slate-700">Cancel</Text>
+                <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#334155' }}>
+                  Cancel
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 onPress={handleConfirmGoogleUser}
-                className="flex-1 py-3.5 rounded-xl bg-blue-600 items-center shadow-sm"
+                style={{
+                  flex: 1,
+                  height: 46,
+                  borderRadius: 12,
+                  backgroundColor: '#4f46e5',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
               >
-                <Text className="text-xs font-bold text-white">Continue ➜</Text>
+                <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#ffffff' }}>
+                  Continue
+                </Text>
               </TouchableOpacity>
             </View>
           </View>

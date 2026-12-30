@@ -3,37 +3,45 @@ import {
   View,
   Text,
   ScrollView,
-  type ScrollViewInstance,
   TouchableOpacity,
   useWindowDimensions,
   NativeSyntheticEvent,
   NativeScrollEvent,
+  Animated,
 } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 
-interface CarouselSlide {
+export interface CarouselSlide {
   id: string;
   badge: string;
   badgeIcon: keyof typeof Ionicons.glyphMap;
   title: string;
   subtitle: string;
   ctaText: string;
-  bgGradient: string; // Tailwind class
+  metricLabel: string;
+  metricSub: string;
+  backdropColor: string;
+  cardBgColor: string;
   accentColor: string;
+  iconName: keyof typeof Ionicons.glyphMap;
   route: string;
 }
 
-const CAROUSEL_SLIDES: CarouselSlide[] = [
+export const CAROUSEL_SLIDES: CarouselSlide[] = [
   {
     id: '1',
-    badge: 'AI MAGIC',
+    badge: 'AI STUDIO',
     badgeIcon: 'sparkles',
-    title: 'Instant AI Background Removal',
-    subtitle: 'Remove photo backgrounds with HD clarity & precision cutout.',
+    title: 'Instant AI Background Removal Coming Soon',
+    subtitle: 'Studio-grade HD cutout & solid backdrop swap in one tap.',
     ctaText: 'Try AI Remover',
-    bgGradient: 'bg-purple-900',
-    accentColor: '#9333EA',
+    metricLabel: 'HD',
+    metricSub: 'Cutout',
+    backdropColor: '#3B0764',
+    cardBgColor: '#581C87',
+    accentColor: '#C084FC',
+    iconName: 'sparkles',
     route: '/allTools',
   },
   {
@@ -41,48 +49,100 @@ const CAROUSEL_SLIDES: CarouselSlide[] = [
     badge: 'GOVT EXAMS',
     badgeIcon: 'checkmark-circle',
     title: 'SSC, UPSC & Banking Presets',
-    subtitle: 'Auto-fit 200x230, 3.5x4.5cm and official exam photo specs.',
+    subtitle: 'Exact 200x230px, 3.5x4.5cm & signature exam guidelines.',
     ctaText: 'View Presets',
-    bgGradient: 'bg-emerald-900',
-    accentColor: '#059669',
+    metricLabel: '100%',
+    metricSub: 'Exam Fit',
+    backdropColor: '#064E3B',
+    cardBgColor: '#047857',
+    accentColor: '#6EE7B7',
+    iconName: 'shield-checkmark',
     route: '/allTools',
   },
   {
     id: '3',
-    badge: 'PRINT READY',
-    badgeIcon: 'print',
-    title: 'A4 Passport Photo Sheet',
-    subtitle: 'Generate 8, 16, 32 or 52 passport photo copies ready to print.',
-    ctaText: 'Create Print Sheet',
-    bgGradient: 'bg-blue-900',
-    accentColor: '#2563EB',
-    route: '/passport',
+    badge: 'CAREER PRO',
+    badgeIcon: 'document-text',
+    title: 'ATS Resume & CV Builder',
+    subtitle: 'Choose verified templates & export crisp A4 PDFs instantly.',
+    ctaText: 'Build Resume',
+    metricLabel: 'ATS',
+    metricSub: 'Ready PDF',
+    backdropColor: '#1E1B4B',
+    cardBgColor: '#3730A3',
+    accentColor: '#A5B4FC',
+    iconName: 'document-text',
+    route: '/resume',
   },
   {
     id: '4',
+    badge: 'PRINT READY',
+    badgeIcon: 'print',
+    title: 'A4 Passport Photo Sheet',
+    subtitle: 'Generate 8, 16, 32 or 52 copies arranged cleanly for print.',
+    ctaText: 'Create Sheet',
+    metricLabel: '600',
+    metricSub: 'DPI Print',
+    backdropColor: '#1E3A8A',
+    cardBgColor: '#1D4ED8',
+    accentColor: '#93C5FD',
+    iconName: 'print',
+    route: '/passport',
+  },
+  {
+    id: '5',
     badge: 'SMART KB FIT',
     badgeIcon: 'flash',
     title: 'Target Size KB Resizer',
-    subtitle: 'Compress to exact 20 KB or 50 KB without losing clarity.',
-    ctaText: 'Resize Target Size',
-    bgGradient: 'bg-amber-900',
-    accentColor: '#D97706',
+    subtitle: 'Compress photos accurately to 20 KB or 50 KB without blur.',
+    ctaText: 'Resize Now',
+    metricLabel: '20KB',
+    metricSub: 'Exact Fit',
+    backdropColor: '#78350F',
+    cardBgColor: '#B45309',
+    accentColor: '#FCD34D',
+    iconName: 'flash',
     route: '/allTools',
   },
 ];
 
-export default function HomeCarousel() {
+interface HomeCarouselProps {
+  scrollX?: Animated.Value;
+  slideWidth?: number;
+  onIndexChange?: (index: number) => void;
+}
+
+export default function HomeCarousel({
+  scrollX: externalScrollX,
+  slideWidth,
+  onIndexChange,
+}: HomeCarouselProps) {
   const { width: windowWidth } = useWindowDimensions();
-  const cardWidth = Math.min(windowWidth - 32, 440);
+  const cardWidth = slideWidth ?? Math.min(windowWidth - 32, 460);
   const [activeIndex, setActiveIndex] = useState<number>(0);
-  const scrollViewRef = useRef<ScrollViewInstance>(null);
+  const isDraggingRef = useRef<boolean>(false);
+  const scrollViewRef = useRef<ScrollView>(null);
+  const fallbackScrollX = useRef(new Animated.Value(0)).current;
+  const scrollX = externalScrollX ?? fallbackScrollX;
   const router = useRouter();
 
-  // Auto scroll effect
+  const goToSlide = (index: number) => {
+    const safeIndex = Math.max(0, Math.min(index, CAROUSEL_SLIDES.length - 1));
+    setActiveIndex(safeIndex);
+    onIndexChange?.(safeIndex);
+    scrollViewRef.current?.scrollTo({
+      x: safeIndex * cardWidth,
+      animated: true,
+    });
+  };
+
+  // Auto-scroll smoothly when user is not dragging
   useEffect(() => {
     const timer = setInterval(() => {
+      if (isDraggingRef.current) return;
       const nextIndex = (activeIndex + 1) % CAROUSEL_SLIDES.length;
       setActiveIndex(nextIndex);
+      onIndexChange?.(nextIndex);
       scrollViewRef.current?.scrollTo({
         x: nextIndex * cardWidth,
         animated: true,
@@ -90,92 +150,248 @@ export default function HomeCarousel() {
     }, 4500);
 
     return () => clearInterval(timer);
-  }, [activeIndex, cardWidth]);
+  }, [activeIndex, cardWidth, onIndexChange]);
 
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+  const handleScrollSync = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const contentOffset = event.nativeEvent.contentOffset.x;
     const index = Math.round(contentOffset / cardWidth);
-    if (index >= 0 && index < CAROUSEL_SLIDES.length) {
+    if (index >= 0 && index < CAROUSEL_SLIDES.length && index !== activeIndex) {
       setActiveIndex(index);
+      onIndexChange?.(index);
     }
   };
 
   return (
-    <View className="mb-6">
-      {/* Scrollable Curved Cards Carousel */}
-      <ScrollView
+    <View style={{ width: cardWidth, alignSelf: 'center' }}>
+      <Animated.ScrollView
         ref={scrollViewRef}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
-        onScroll={handleScroll}
+        onScrollBeginDrag={() => {
+          isDraggingRef.current = true;
+        }}
+        onScrollEndDrag={() => {
+          isDraggingRef.current = false;
+        }}
+        onMomentumScrollEnd={() => {
+          isDraggingRef.current = false;
+        }}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { x: scrollX } } }],
+          {
+            useNativeDriver: false,
+            listener: handleScrollSync,
+          }
+        )}
         scrollEventThrottle={16}
         decelerationRate="fast"
         snapToInterval={cardWidth}
-        snapToAlignment="center"
-        contentContainerStyle={{ paddingHorizontal: 0 }}
+        snapToAlignment="start"
       >
         {CAROUSEL_SLIDES.map((slide) => (
-          <View
-            key={slide.id}
-            style={{ width: cardWidth }}
-            className="pr-2"
-          >
-            <View
-              className={`${slide.bgGradient} rounded-[32px] p-6 justify-between min-h-[190px] border border-white/10 shadow-xl overflow-hidden relative`}
+          <View key={slide.id} style={{ width: cardWidth, paddingHorizontal: 2 }}>
+            <TouchableOpacity
+              activeOpacity={0.94}
+              onPress={() => router.push(slide.route as any)}
+              style={{
+                backgroundColor: slide.cardBgColor,
+                borderRadius: 24,
+                padding: 18,
+                minHeight: 172,
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.22)',
+                overflow: 'hidden',
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 8 },
+                shadowOpacity: 0.25,
+                shadowRadius: 14,
+                elevation: 8,
+              }}
             >
-              {/* Decorative Subtle Curve Accent */}
-              <View className="absolute -right-10 -top-10 w-40 h-40 rounded-full bg-white/10 blur-xl pointer-events-none" />
-              <View className="absolute -left-10 -bottom-10 w-36 h-36 rounded-full bg-black/20 blur-xl pointer-events-none" />
+              {/* Ambient decorative circles */}
+              <View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  right: -28,
+                  top: -28,
+                  width: 130,
+                  height: 130,
+                  borderRadius: 65,
+                  backgroundColor: 'rgba(255,255,255,0.10)',
+                }}
+              />
+              <View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  left: -24,
+                  bottom: -36,
+                  width: 110,
+                  height: 110,
+                  borderRadius: 55,
+                  backgroundColor: 'rgba(0,0,0,0.16)',
+                }}
+              />
 
-              {/* Top Badge */}
-              <View className="flex-row items-center justify-between z-10">
-                <View className="flex-row items-center bg-white/20 backdrop-blur-md px-3 py-1 rounded-full border border-white/20">
-                  <Ionicons name={slide.badgeIcon} size={14} color="#FFF" />
-                  <Text className="text-[11px] font-bold text-white ml-1.5 uppercase tracking-wider">
+              {/* Left Copy & CTA */}
+              <View style={{ flex: 1, paddingRight: 12, justifyContent: 'space-between' }}>
+                <View
+                  style={{
+                    alignSelf: 'flex-start',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    backgroundColor: 'rgba(255,255,255,0.18)',
+                    borderWidth: 1,
+                    borderColor: 'rgba(255,255,255,0.28)',
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    borderRadius: 999,
+                    marginBottom: 8,
+                  }}
+                >
+                  <Ionicons name={slide.badgeIcon} size={12} color="#FFFFFF" />
+                  <Text
+                    style={{
+                      fontSize: 10,
+                      fontWeight: '800',
+                      color: '#FFFFFF',
+                      marginLeft: 5,
+                      letterSpacing: 0.8,
+                    }}
+                  >
                     {slide.badge}
                   </Text>
                 </View>
-              </View>
 
-              {/* Title & Subtitle */}
-              <View className="my-2 z-10">
-                <Text className="text-xl font-extrabold text-white leading-tight mb-1">
+                <Text
+                  numberOfLines={2}
+                  style={{
+                    fontSize: 18,
+                    fontWeight: '800',
+                    color: '#FFFFFF',
+                    lineHeight: 23,
+                    marginBottom: 4,
+                  }}
+                >
                   {slide.title}
                 </Text>
-                <Text className="text-xs text-white/80 leading-relaxed font-medium" numberOfLines={2}>
+
+                <Text
+                  numberOfLines={2}
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: '500',
+                    color: 'rgba(255,255,255,0.85)',
+                    lineHeight: 16,
+                    marginBottom: 12,
+                  }}
+                >
                   {slide.subtitle}
                 </Text>
+
+                <View
+                  style={{
+                    alignSelf: 'flex-start',
+                    backgroundColor: '#FFFFFF',
+                    paddingHorizontal: 13,
+                    paddingVertical: 8,
+                    borderRadius: 12,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0F172A' }}>
+                    {slide.ctaText}
+                  </Text>
+                  <Ionicons name="arrow-forward-circle" size={16} color="#0F172A" />
+                </View>
               </View>
 
-              {/* Bottom CTA Button */}
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => router.push(slide.route as any)}
-                className="self-start bg-white py-2.5 px-4 rounded-2xl flex-row items-center gap-2 shadow-md z-10"
+              {/* Right Showcase Tile */}
+              <View
+                style={{
+                  width: 90,
+                  height: 118,
+                  borderRadius: 20,
+                  backgroundColor: 'rgba(255,255,255,0.14)',
+                  borderWidth: 1,
+                  borderColor: 'rgba(255,255,255,0.25)',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: 8,
+                }}
               >
-                <Text className="text-xs font-bold text-slate-900">
-                  {slide.ctaText}
+                <View
+                  style={{
+                    width: 46,
+                    height: 46,
+                    borderRadius: 15,
+                    backgroundColor: 'rgba(255,255,255,0.2)',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginBottom: 8,
+                  }}
+                >
+                  <Ionicons name={slide.iconName} size={24} color={slide.accentColor} />
+                </View>
+                <Text
+                  style={{
+                    fontSize: 15,
+                    fontWeight: '900',
+                    color: '#FFFFFF',
+                    letterSpacing: 0.3,
+                  }}
+                >
+                  {slide.metricLabel}
                 </Text>
-                <Ionicons name="arrow-forward-circle" size={18} color="#0F172A" />
-              </TouchableOpacity>
-            </View>
+                <Text
+                  style={{
+                    fontSize: 10,
+                    fontWeight: '600',
+                    color: 'rgba(255,255,255,0.82)',
+                    marginTop: 1,
+                  }}
+                >
+                  {slide.metricSub}
+                </Text>
+              </View>
+            </TouchableOpacity>
           </View>
         ))}
-      </ScrollView>
+      </Animated.ScrollView>
 
-      {/* Curved Carousel Pagination Indicators */}
-      <View className="flex-row justify-center items-center gap-1.5 mt-3">
-        {CAROUSEL_SLIDES.map((_, idx) => (
-          <View
-            key={idx}
-            className={`h-2 rounded-full ${
-              activeIndex === idx
-                ? 'w-7 bg-blue-600'
-                : 'w-2 bg-slate-300 dark:bg-slate-700'
-            }`}
-          />
-        ))}
+      {/* Pagination Dots */}
+      <View
+        style={{
+          flexDirection: 'row',
+          justifyContent: 'center',
+          alignItems: 'center',
+          gap: 6,
+          marginTop: 12,
+        }}
+      >
+        {CAROUSEL_SLIDES.map((slide, idx) => {
+          const isActive = activeIndex === idx;
+          return (
+            <TouchableOpacity
+              key={slide.id}
+              onPress={() => goToSlide(idx)}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+              style={{
+                height: 7,
+                width: isActive ? 24 : 7,
+                borderRadius: 999,
+                backgroundColor: isActive ? '#FFFFFF' : 'rgba(255,255,255,0.42)',
+              }}
+            />
+          );
+        })}
       </View>
     </View>
   );

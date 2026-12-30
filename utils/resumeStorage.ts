@@ -275,3 +275,11 @@ export const isResumeUnlockedLocally = async (resumeId: string): Promise<boolean
     return false;
   }
 };
+
+export const clearLocalUnlockedResumes = async (): Promise<void> => {
+  try {
+    await AsyncStorage.removeItem(UNLOCKED_RESUMES_KEY);
+  } catch (e) {
+    console.warn('Error clearing local unlocked resumes:', e);
+  }
+};
